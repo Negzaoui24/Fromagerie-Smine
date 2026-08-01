@@ -266,11 +266,11 @@ function Home() {
               </p>
               <p className="contact-line">
                 <strong>Telephone</strong>
-                <span>20344677</span>
+                <span>54344633</span>
               </p>
               <p className="contact-line">
                 <strong>Email</strong>
-                <span>fromageriesmine@gmail.com</span>
+                <span>fromagerie.smine@gmail.com</span>
               </p>
 
               <div className="contact-map-frame">

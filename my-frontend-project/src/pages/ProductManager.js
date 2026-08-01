@@ -374,15 +374,25 @@ const ProductManager = () => {
   const handleUpdate = async () => {
     if (!editingId) return;
 
-    if (!editForm.name || !editForm.quantite || !editForm.prixAchat || !editForm.prixVente || !editForm.unite || !editForm.categorieId || !editForm.sousCategorieId) {
-      setMessage({ text: "Veuillez remplir tous les champs et sélectionner une catégorie et une sous-famille", type: "error" });
-      return;
-    }
+if (!editForm.name || !editForm.name.trim()) {
+  setMessage({ text: "Le nom du produit est obligatoire.", type: "error" });
+  return;
+}
 
-    if (editForm.venteParGros && !editForm.prixVenteGros) {
-      setMessage({ text: "Indiquez un prix de vente par groupe lorsque la vente par gros est cochée", type: "error" });
-      return;
-    }
+if (!editForm.sousCategorieId) {
+  setMessage({ text: "Veuillez sélectionner une sous-famille", type: "error" });
+  return;
+}
+
+if (requireAllProductFields && !editForm.categorieId) {
+  setMessage({ text: "Veuillez sélectionner une catégorie", type: "error" });
+  return;
+}
+
+if (editForm.venteParGros && !editForm.prixVenteGros) {
+  setMessage({ text: "Indiquez un prix de vente par groupe lorsque la vente par gros est cochée", type: "error" });
+  return;
+}
 
     try {
       const categorieId = editForm.categorieId;
