@@ -24,12 +24,12 @@ import {
   CardMedia,
   FormControlLabel,
   Checkbox,
-  useMediaQuery,
-  useTheme
+  useMediaQuery
 } from "@mui/material";
 import { Edit, Delete, CloudUpload, Info } from "@mui/icons-material";
 import api, { buildApiUrl } from "../api";
 import { resolveMediaUrl } from "../config/media";
+import "./ProductManager.css";
 
 const API_URL = buildApiUrl("/produits");
 
@@ -77,12 +77,12 @@ const ProductManager = () => {
   const [dragActive, setDragActive] = useState(false);
 
   const loadAdminSettings = () => {
-    const raw = localStorage.getItem("adminSettings");
-    if (!raw) {
-      return { showPriceHome: true, showPriceGros: true, requireAllProductFields: true };
-    }
-
     try {
+      const raw = localStorage.getItem("adminSettings");
+      if (!raw) {
+        return { showPriceHome: true, showPriceGros: true, requireAllProductFields: true };
+      }
+
       const parsed = JSON.parse(raw);
       return {
         showPriceHome: parsed.showPriceHome !== false,
@@ -109,8 +109,7 @@ const ProductManager = () => {
     return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const isMobile = useMediaQuery("(max-width:600px)");
 
   // Validation en temps réel
   const validateField = (name, value) => {
@@ -177,7 +176,7 @@ const ProductManager = () => {
         }
         break;
       case "sousCategorieId":
-        if (!value || value === "") {
+        if (requireAllProductFields && (!value || value === "")) {
           errors.sousCategorieId = "La sous-famille est obligatoire";
         } else {
           delete errors.sousCategorieId;
@@ -287,13 +286,21 @@ const ProductManager = () => {
       return;
     }
 
-    if (!form.quantite || !form.prixAchat || !form.prixVente || !form.unite || !form.categorieId || !form.sousCategorieId) {
+    if (requireAllProductFields && (
+      !form.description.trim() ||
+      !form.quantite ||
+      !form.prixAchat ||
+      !form.prixVente ||
+      !form.unite ||
+      !form.categorieId ||
+      !form.sousCategorieId
+    )) {
       setMessage({ text: "Veuillez remplir tous les champs et sélectionner une catégorie et une sous-famille", type: "error" });
       return;
     }
 
-    if (form.venteParGros && !form.prixVenteGros) {
-      setMessage({ text: "Indiquez un prix de vente par groupe lorsque la vente par gros est cochée", type: "error" });
+    if (requireAllProductFields && form.venteParGros && (!form.prixVenteGros || !form.uniteGros.trim())) {
+      setMessage({ text: "Indiquez un prix et une unité de vente par groupe lorsque la vente par gros est cochée", type: "error" });
       return;
     }
 
@@ -476,7 +483,14 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
         <Button
           variant="contained"
           color="primary"
-          onClick={() => setShowAddForm((prev) => !prev)}
+          onClick={() => {
+            const nextShowAddForm = !showAddForm;
+            if (nextShowAddForm) {
+              setRequireAllProductFields(loadAdminSettings().requireAllProductFields);
+              setFormErrors({});
+            }
+            setShowAddForm(nextShowAddForm);
+          }}
         >
           {showAddForm ? "Masquer le formulaire" : "Ajouter un produit"}
         </Button>
@@ -542,6 +556,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                   id="product-name"
                   aria-label="Nom du produit"
                   aria-describedby={formErrors.name ? "name-error" : undefined}
+                  required
                   value={form.name}
                   onChange={(e) => {
                     setForm({ ...form, name: e.target.value });
@@ -557,7 +572,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               <Grid item xs={12}>
                 <TextField
                   fullWidth
-                  label="Description *"
+                  label={requireAllProductFields ? "Description *" : "Description"}
                   placeholder="Décrivez votre produit..."
                   id="product-description"
                   aria-label="Description du produit"
@@ -570,6 +585,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                   multiline
                   minRows={3}
                   maxRows={6}
+                  required={requireAllProductFields}
                   helperText={`${form.description.length}/500 caractères`}
                   variant="outlined"
                 />
@@ -586,7 +602,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               <Grid item xs={12} sm={6}>
                 <TextField
                   fullWidth
-                  label="Prix d'achat (TND) *"
+                  label={requireAllProductFields ? "Prix d'achat (TND) *" : "Prix d'achat (TND)"}
                   id="cost-price"
                   aria-label="Prix d'achat en TND"
                   aria-describedby={formErrors.prixAchat ? "prixAchat-error" : undefined}
@@ -597,6 +613,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                     validateField("prixAchat", e.target.value);
                   }}
                   type="number"
+                  required={requireAllProductFields}
                   inputProps={{ step: 0.01, min: 0 }}
                   error={!!formErrors.prixAchat}
                   helperText={formErrors.prixAchat || "Coût d'achat unitaire"}
@@ -611,7 +628,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               <Grid item xs={12} sm={6}>
                 <TextField
                   fullWidth
-                  label="Prix de vente (TND) *"
+                  label={requireAllProductFields ? "Prix de vente (TND) *" : "Prix de vente (TND)"}
                   id="sell-price"
                   aria-label="Prix de vente en TND"
                   aria-describedby={formErrors.prixVente ? "prixVente-error" : undefined}
@@ -622,6 +639,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                     validateField("prixVente", e.target.value);
                   }}
                   type="number"
+                  required={requireAllProductFields}
                   inputProps={{ step: 0.01, min: 0 }}
                   error={!!formErrors.prixVente}
                   helperText={formErrors.prixVente || "Prix public de vente"}
@@ -659,7 +677,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               <Grid item xs={12} sm={6}>
                 <Box>
                   <Typography variant="body2" sx={{ mb: 1, fontWeight: "500", color: "#374151" }}>
-                    Quantité *
+                    Quantité {requireAllProductFields ? "*" : ""}
                   </Typography>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                     <Button
@@ -676,6 +694,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                     </Button>
                     <TextField
                       type="number"
+                      required={requireAllProductFields}
                       value={form.quantite}
                       onChange={(e) => {
                         setForm({ ...form, quantite: e.target.value });
@@ -714,10 +733,11 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                   fullWidth
                   select
                   SelectProps={{ native: true }}
-                  label="Unité *"
+                  label={requireAllProductFields ? "Unité *" : "Unité"}
                   id="unit-select"
                   aria-label="Unité de mesure"
                   aria-describedby={formErrors.unite ? "unite-error" : undefined}
+                  required={requireAllProductFields}
                   value={form.unite}
                   onChange={(e) => {
                     setForm({ ...form, unite: e.target.value });
@@ -777,13 +797,14 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                 <Grid item xs={12} sm={6}>
                   <TextField
                     fullWidth
-                    label="Prix de vente par groupe (TND) *"
+                    label={requireAllProductFields ? "Prix de vente par groupe (TND) *" : "Prix de vente par groupe (TND)"}
                     id="bulk-price"
                     aria-label="Prix de vente en gros"
                     placeholder="0.00"
                     value={form.prixVenteGros}
                     onChange={(e) => setForm({ ...form, prixVenteGros: e.target.value })}
                     type="number"
+                    required={requireAllProductFields && form.venteParGros}
                     inputProps={{ step: 0.01, min: 0 }}
                     disabled={!form.venteParGros}
                     variant="outlined"
@@ -797,13 +818,14 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                 <Grid item xs={12} sm={6}>
                   <TextField
                     fullWidth
-                    label="Unité de vente gros (ex: carton) *"
+                    label={requireAllProductFields ? "Unité de vente gros (ex: carton) *" : "Unité de vente gros (ex: carton)"}
                     id="bulk-unit"
                     aria-label="Unité de vente gros"
                     placeholder="Ex: carton, boîte..."
                     value={form.uniteGros}
                     onChange={(e) => setForm({ ...form, uniteGros: e.target.value })}
                     disabled={!form.venteParGros}
+                    required={requireAllProductFields && form.venteParGros}
                     variant="outlined"
                     size="medium"
                     sx={{ minHeight: isMobile ? 56 : "auto" }}
@@ -822,10 +844,11 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               fullWidth
               select
               SelectProps={{ native: true }}
-              label="Catégorie *"
+              label={requireAllProductFields ? "Catégorie *" : "Catégorie"}
               id="category-select"
               aria-label="Catégorie du produit"
               aria-describedby={formErrors.categorieId ? "categorieId-error" : undefined}
+              required={requireAllProductFields}
               value={form.categorieId}
               onChange={(e) => {
                 setForm({ ...form, categorieId: e.target.value });
@@ -848,10 +871,11 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               fullWidth
               select
               SelectProps={{ native: true }}
-              label="Sous-famille *"
+              label={requireAllProductFields ? "Sous-famille *" : "Sous-famille"}
               id="subcategory-select"
               aria-label="Sous-famille du produit"
               aria-describedby={formErrors.sousCategorieId ? "sousCategorieId-error" : undefined}
+              required={requireAllProductFields}
               value={form.sousCategorieId}
               onChange={(e) => {
                 setForm({ ...form, sousCategorieId: e.target.value });
@@ -1018,86 +1042,97 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
           {displayedProducts.length === 0 ? (
             <Alert severity="info">Aucun produit trouvé pour cette recherche.</Alert>
           ) : isMobile ? (
-            <Grid container spacing={2}>
+            <Grid container spacing={1} className="product-manager-mobile-grid">
               {displayedProducts.map((product) => (
-                <Grid item xs={12} key={product._id}>
-              <Card variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
-                <Box sx={{ mb: 1, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
-                  <Typography variant="subtitle1" fontWeight="bold">
-                    {product.name}
-                  </Typography>
-                  <Typography variant="caption" color="textSecondary">
-                    {product.categorie ? product.categorie.nom : "Sans catégorie"}
-                  </Typography>
-                </Box>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, flexWrap: 'wrap', gap: 1 }}>
-                  <Typography variant="body2" color="textSecondary">
-                    {product.categorie ? product.categorie.nom : "Sans catégorie"} · {product.prixVente} DT
-                  </Typography>
-                  <IconButton
-                    aria-label="Afficher détails du produit"
-                    onClick={() => setExpandedProductId(expandedProductId === product._id ? null : product._id)}
-                    size="large"
-                    sx={{ border: '1px solid rgba(0,0,0,0.12)', borderRadius: 1 }}
-                  >
-                    <Info />
-                  </IconButton>
-                </Box>
-                {expandedProductId === product._id && (
-                  <Box sx={{ mb: 1, p: 1, border: '1px solid #e0e0e0', borderRadius: 2, backgroundColor: '#fafafa' }}>
-                    <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
-                      {product.description || "Aucune description pour ce produit."}
-                    </Typography>
-                    <Grid container spacing={1}>
-                      <Grid item xs={6}>
-                        <Typography variant="caption" color="textSecondary">Quantité</Typography>
-                        <Typography>{product.quantite} {product.unite}</Typography>
-                      </Grid>
-                      <Grid item xs={6}>
-                        <Typography variant="caption" color="textSecondary">Prix vente</Typography>
-                        <Typography>{product.prixVente} DT</Typography>
-                      </Grid>
-                      <Grid item xs={6}>
-                        <Typography variant="caption" color="textSecondary">Prix achat</Typography>
-                        <Typography>{product.prixAchat} DT</Typography>
-                      </Grid>
-                      <Grid item xs={6}>
-                        <Typography variant="caption" color="textSecondary">Gros</Typography>
-                        <Typography>{product.venteParGros ? "Oui" : "Non"}</Typography>
-                      </Grid>
-                      {product.venteParGros && (
-                        <Grid item xs={12}>
-                          <Typography variant="caption" color="textSecondary">Prix gros</Typography>
-                          <Typography>{product.prixVenteGros ? `${product.prixVenteGros} DT / ${product.uniteGros || product.unite}` : "-"}</Typography>
+                <Grid item xs={6} key={product._id} className="product-manager-mobile-grid-item">
+                  <Card variant="outlined" className="product-manager-mobile-card">
+                    {product.images?.length > 0 && (
+                      <CardMedia
+                        component="img"
+                        className="product-manager-mobile-image"
+                        image={resolveMediaUrl(product.images[0])}
+                        alt={product.name}
+                      />
+                    )}
+                    <Box sx={{ mb: 1, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+                      <Typography className="product-manager-mobile-title" variant="subtitle1" fontWeight="bold">
+                        {product.name}
+                      </Typography>
+                      <Typography className="product-manager-mobile-category" variant="caption" color="textSecondary">
+                        {product.categorie ? product.categorie.nom : "Sans catégorie"}
+                      </Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, flexWrap: 'wrap', gap: 1 }}>
+                      <Typography className="product-manager-mobile-price" variant="body2" color="textSecondary">
+                        {product.categorie ? product.categorie.nom : "Sans catégorie"} · {product.prixVente} DT
+                      </Typography>
+                      <IconButton
+                        aria-label="Afficher détails du produit"
+                        onClick={() => setExpandedProductId(expandedProductId === product._id ? null : product._id)}
+                        size="small"
+                        className="product-manager-mobile-button"
+                        sx={{ border: '1px solid rgba(0,0,0,0.12)', borderRadius: 1 }}
+                      >
+                        <Info />
+                      </IconButton>
+                    </Box>
+                    {expandedProductId === product._id && (
+                      <Box sx={{ mb: 1, p: 1, border: '1px solid #e0e0e0', borderRadius: 2, backgroundColor: '#fafafa' }}>
+                        <Typography className="product-manager-mobile-details" variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+                          {product.description || "Aucune description pour ce produit."}
+                        </Typography>
+                        <Grid container spacing={1}>
+                          <Grid item xs={6}>
+                            <Typography variant="caption" color="textSecondary">Quantité</Typography>
+                            <Typography>{product.quantite} {product.unite}</Typography>
+                          </Grid>
+                          <Grid item xs={6}>
+                            <Typography variant="caption" color="textSecondary">Prix vente</Typography>
+                            <Typography>{product.prixVente} DT</Typography>
+                          </Grid>
+                          <Grid item xs={6}>
+                            <Typography variant="caption" color="textSecondary">Prix achat</Typography>
+                            <Typography>{product.prixAchat} DT</Typography>
+                          </Grid>
+                          <Grid item xs={6}>
+                            <Typography variant="caption" color="textSecondary">Gros</Typography>
+                            <Typography>{product.venteParGros ? "Oui" : "Non"}</Typography>
+                          </Grid>
+                          {product.venteParGros && (
+                            <Grid item xs={12}>
+                              <Typography variant="caption" color="textSecondary">Prix gros</Typography>
+                              <Typography>{product.prixVenteGros ? `${product.prixVenteGros} DT / ${product.uniteGros || product.unite}` : "-"}</Typography>
+                            </Grid>
+                          )}
                         </Grid>
-                      )}
-                    </Grid>
-                  </Box>
-                )}
-                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <IconButton
-                    aria-label="Modifier le produit"
-                    onClick={() => handleEditClick(product)}
-                    color="warning"
-                    size="large"
-                    sx={{ border: '1px solid rgba(0,0,0,0.12)', borderRadius: 1 }}
-                  >
-                    <Edit />
-                  </IconButton>
-                  <IconButton
-                    aria-label="Supprimer le produit"
-                    onClick={() => handleDelete(product._id)}
-                    color="error"
-                    size="large"
-                    sx={{ border: '1px solid rgba(0,0,0,0.12)', borderRadius: 1 }}
-                  >
-                    <Delete />
-                  </IconButton>
-                </Box>
-              </Card>
+                      </Box>
+                    )}
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      <IconButton
+                        aria-label="Modifier le produit"
+                        onClick={() => handleEditClick(product)}
+                        color="warning"
+                        size="small"
+                        className="product-manager-mobile-button"
+                        sx={{ border: '1px solid rgba(0,0,0,0.12)', borderRadius: 1 }}
+                      >
+                        <Edit />
+                      </IconButton>
+                      <IconButton
+                        aria-label="Supprimer le produit"
+                        onClick={() => handleDelete(product._id)}
+                        color="error"
+                        size="small"
+                        className="product-manager-mobile-button"
+                        sx={{ border: '1px solid rgba(0,0,0,0.12)', borderRadius: 1 }}
+                      >
+                        <Delete />
+                      </IconButton>
+                    </Box>
+                  </Card>
+                </Grid>
+              ))}
             </Grid>
-          ))}
-        </Grid>
       ) : (
         <TableContainer component={Paper}>
           <Table>

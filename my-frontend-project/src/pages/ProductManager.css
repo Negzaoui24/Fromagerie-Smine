@@ -1,0 +1,45 @@
+@media (max-width: 600px) {
+  .product-manager-mobile-grid-item {
+    min-width: 0;
+  }
+
+  .product-manager-mobile-card.MuiCard-root {
+    height: 100%;
+    padding: 8px;
+    border-radius: 12px;
+  }
+
+  .product-manager-mobile-image.MuiCardMedia-root {
+    height: 100px;
+    margin-bottom: 8px;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+
+  .product-manager-mobile-card .MuiTypography-root {
+    font-size: 0.75rem;
+  }
+
+  .product-manager-mobile-title.MuiTypography-root {
+    font-size: 0.875rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .product-manager-mobile-category.MuiTypography-root,
+  .product-manager-mobile-price.MuiTypography-root {
+    font-size: 0.7rem;
+  }
+
+  .product-manager-mobile-details.MuiTypography-root {
+    font-size: 0.75rem;
+  }
+
+  .product-manager-mobile-button.MuiIconButton-root {
+    padding: 5px;
+  }
+
+  .product-manager-mobile-button.MuiIconButton-root svg {
+    font-size: 18px;
+  }
+}
