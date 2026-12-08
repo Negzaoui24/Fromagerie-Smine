@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import api from "../api";
 import { resolveMediaUrl } from "../config/media";
 import useClientHeroMedia from "../hooks/useClientHeroMedia";
+import ProductSearchBar from "../components/ProductSearchBar";
+import normalizeProductSearchText from "../utils/normalizeProductSearchText";
 import "./gros.css";
 
 const categoryAccents = ["gold", "cream", "copper"];
@@ -17,6 +19,7 @@ function GrosPage() {
   const [products, setProducts] = useState([]);
   const [selectedCat, setSelectedCat] = useState("");
   const [selectedSubCat, setSelectedSubCat] = useState("");
+  const [productSearch, setProductSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [cartItems, setCartItems] = useState([]);
@@ -422,8 +425,18 @@ function GrosPage() {
     if (selectedSubCat) {
       result = result.filter((product) => product.sousCategorie?._id === selectedSubCat);
     }
+    const normalizedSearch = normalizeProductSearchText(productSearch.trim());
+    if (normalizedSearch) {
+      result = result.filter((product) =>
+        [
+          product.name,
+          product.categorie?.nom,
+          product.sousCategorie?.nom
+        ].some((value) => normalizeProductSearchText(value).includes(normalizedSearch))
+      );
+    }
     return result;
-  }, [selectedCat, selectedSubCat, wholesaleProducts]);
+  }, [productSearch, selectedCat, selectedSubCat, wholesaleProducts]);
 
   const wholesaleCategories = useMemo(
     () =>
@@ -624,13 +637,17 @@ function GrosPage() {
           </div>
         )}
 
+        <ProductSearchBar value={productSearch} onChange={setProductSearch} />
+
         {error && <div className="commercial-alert">{error}</div>}
 
         {loading ? (
           <div className="commercial-empty-state">Chargement du catalogue...</div>
         ) : filteredProducts.length === 0 ? (
           <div className="commercial-empty-state">
-            Aucun produit en gros disponible pour ce filtre. Essayez une autre catégorie.
+            {productSearch.trim()
+              ? "Aucun produit trouvé."
+              : "Aucun produit en gros disponible pour ce filtre. Essayez une autre catégorie."}
           </div>
         ) : (
           <div className="commercial-product-grid">

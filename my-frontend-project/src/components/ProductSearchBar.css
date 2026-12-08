@@ -1,0 +1,60 @@
+.product-search-bar {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  margin: 0 0 1.25rem;
+  padding: 0.3rem 0.45rem 0.3rem 1rem;
+  border: 1px solid rgba(139, 94, 52, 0.2);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(92, 58, 30, 0.06);
+}
+
+.product-search-bar:focus-within {
+  border-color: #b9824b;
+  box-shadow: 0 0 0 3px rgba(185, 130, 75, 0.14);
+}
+
+.product-search-bar input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #3c2f2f;
+  font: inherit;
+}
+
+.product-search-bar input::placeholder {
+  color: #8a7969;
+  opacity: 1;
+}
+
+.product-search-bar button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #f7efe7;
+  color: #6b4a2d;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.product-search-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 600px) {
+  .product-search-bar {
+    width: 100%;
+    min-height: 46px;
+    margin-bottom: 1rem;
+  }
+}

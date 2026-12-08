@@ -147,9 +147,7 @@ const ProductManager = () => {
         }
         break;
       case "prixVente":
-        if (!requireAllProductFields && (!value || value === "")) {
-          delete errors.prixVente;
-        } else if (!value || value === "") {
+        if (!value || value === "") {
           errors.prixVente = "Le prix de vente est obligatoire";
         } else if (Number(value) < 0) {
           errors.prixVente = "Le prix doit être positif";
@@ -167,9 +165,7 @@ const ProductManager = () => {
         }
         break;
       case "categorieId":
-        if (!requireAllProductFields && (!value || value === "")) {
-          delete errors.categorieId;
-        } else if (!value || value === "") {
+        if (!value || value === "") {
           errors.categorieId = "La catégorie est obligatoire";
         } else {
           delete errors.categorieId;
@@ -286,21 +282,37 @@ const ProductManager = () => {
       return;
     }
 
+    if (!form.categorieId) {
+      setMessage({ text: "Veuillez sélectionner une catégorie.", type: "error" });
+      return;
+    }
+
+    if (!String(form.prixVente).trim() || !Number.isFinite(Number(form.prixVente))) {
+      setMessage({ text: "Veuillez saisir un prix de vente valide.", type: "error" });
+      return;
+    }
+
     if (requireAllProductFields && (
       !form.description.trim() ||
       !form.quantite ||
       !form.prixAchat ||
-      !form.prixVente ||
       !form.unite ||
-      !form.categorieId ||
       !form.sousCategorieId
     )) {
-      setMessage({ text: "Veuillez remplir tous les champs et sélectionner une catégorie et une sous-famille", type: "error" });
+      setMessage({ text: "Veuillez remplir tous les champs obligatoires et sélectionner une sous-famille.", type: "error" });
       return;
     }
 
-    if (requireAllProductFields && form.venteParGros && (!form.prixVenteGros || !form.uniteGros.trim())) {
-      setMessage({ text: "Indiquez un prix et une unité de vente par groupe lorsque la vente par gros est cochée", type: "error" });
+    if (form.venteParGros && (
+      !String(form.prixVenteGros).trim() ||
+      !Number.isFinite(Number(form.prixVenteGros))
+    )) {
+      setMessage({ text: "Indiquez un prix de vente par groupe valide lorsque la vente par gros est cochée.", type: "error" });
+      return;
+    }
+
+    if (requireAllProductFields && form.venteParGros && !form.uniteGros.trim()) {
+      setMessage({ text: "Indiquez une unité de vente par groupe lorsque la vente par gros est cochée.", type: "error" });
       return;
     }
 
@@ -352,7 +364,7 @@ const ProductManager = () => {
       }
     } catch (err) {
       console.error("Erreur add:", err);
-      setMessage({ text: "Erreur lors de l'ajout", type: "error" });
+      setMessage({ text: err.response?.data?.msg || "Erreur lors de l'ajout", type: "error" });
     }
   };
 
@@ -628,7 +640,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               <Grid item xs={12} sm={6}>
                 <TextField
                   fullWidth
-                  label={requireAllProductFields ? "Prix de vente (TND) *" : "Prix de vente (TND)"}
+                  label="Prix de vente (TND) *"
                   id="sell-price"
                   aria-label="Prix de vente en TND"
                   aria-describedby={formErrors.prixVente ? "prixVente-error" : undefined}
@@ -639,7 +651,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                     validateField("prixVente", e.target.value);
                   }}
                   type="number"
-                  required={requireAllProductFields}
+                  required
                   inputProps={{ step: 0.01, min: 0 }}
                   error={!!formErrors.prixVente}
                   helperText={formErrors.prixVente || "Prix public de vente"}
@@ -797,14 +809,14 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                 <Grid item xs={12} sm={6}>
                   <TextField
                     fullWidth
-                    label={requireAllProductFields ? "Prix de vente par groupe (TND) *" : "Prix de vente par groupe (TND)"}
+                    label={form.venteParGros ? "Prix de vente par groupe (TND) *" : "Prix de vente par groupe (TND)"}
                     id="bulk-price"
                     aria-label="Prix de vente en gros"
                     placeholder="0.00"
                     value={form.prixVenteGros}
                     onChange={(e) => setForm({ ...form, prixVenteGros: e.target.value })}
                     type="number"
-                    required={requireAllProductFields && form.venteParGros}
+                    required={form.venteParGros}
                     inputProps={{ step: 0.01, min: 0 }}
                     disabled={!form.venteParGros}
                     variant="outlined"
@@ -844,11 +856,11 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               fullWidth
               select
               SelectProps={{ native: true }}
-              label={requireAllProductFields ? "Catégorie *" : "Catégorie"}
+              label="Catégorie *"
               id="category-select"
               aria-label="Catégorie du produit"
               aria-describedby={formErrors.categorieId ? "categorieId-error" : undefined}
-              required={requireAllProductFields}
+              required
               value={form.categorieId}
               onChange={(e) => {
                 setForm({ ...form, categorieId: e.target.value });

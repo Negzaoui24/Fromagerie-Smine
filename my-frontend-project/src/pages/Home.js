@@ -3,6 +3,8 @@ import { useLocation } from "react-router-dom";
 import api from "../api";
 import { resolveMediaUrl } from "../config/media";
 import useClientHeroMedia from "../hooks/useClientHeroMedia";
+import ProductSearchBar from "../components/ProductSearchBar";
+import normalizeProductSearchText from "../utils/normalizeProductSearchText";
 import "./Home.css";
 
 const categoryAccents = ["gold", "cream", "copper"];
@@ -14,6 +16,7 @@ function Home() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
+  const [productSearch, setProductSearch] = useState("");
   const [loadingProducts, setLoadingProducts] = useState(false);
   const token = localStorage.getItem("token");
   const [showPriceHome, setShowPriceHome] = useState(() => {
@@ -108,9 +111,18 @@ function Home() {
   };
 
   const selectedCategory = categories.find((category) => category._id === selectedCategoryId);
-  const filteredProducts = selectedCategoryId
-    ? products.filter((product) => product.categorie?._id === selectedCategoryId)
-    : products;
+  const normalizedSearch = normalizeProductSearchText(productSearch.trim());
+  const filteredProducts = products.filter((product) => {
+    if (selectedCategoryId && product.categorie?._id !== selectedCategoryId) {
+      return false;
+    }
+
+    return !normalizedSearch || [
+      product.name,
+      product.categorie?.nom,
+      product.sousCategorie?.nom
+    ].some((value) => normalizeProductSearchText(value).includes(normalizedSearch));
+  });
 
   return (
     <main className="home-page">
@@ -221,10 +233,12 @@ function Home() {
           ))}
         </div>
 
+        <ProductSearchBar value={productSearch} onChange={setProductSearch} />
+
         {loadingProducts ? (
           <p className="empty-state">Chargement des produits...</p>
         ) : filteredProducts.length === 0 ? (
-          <p className="empty-state">Aucun produit disponible pour cette categorie.</p>
+          <p className="empty-state">Aucun produit trouvé.</p>
         ) : (
           <div className="products-grid">
             {filteredProducts.map((product) => (

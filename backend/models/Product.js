@@ -5,13 +5,19 @@ const ProduitSchema = new mongoose.Schema({
   description: { type: String, default: "" },
   quantite: { type: Number, default: 0 },
   prixAchat: { type: Number, default: 0 },
-  prixVente: { type: Number, default: 0 },
+  prixVente: { type: Number, required: true },
   venteParGros: { type: Boolean, default: false },
-  prixVenteGros: { type: Number, default: null },
+  prixVenteGros: {
+    type: Number,
+    default: null,
+    required: function () {
+      return this.venteParGros;
+    }
+  },
   uniteGros: { type: String, default: null },
   unite: {
     type: String,
-    enum: ['kg', 'litre', 'piece', 'carton'],
+    enum: ['kg', 'litre', 'piece', 'boite', 'carton', 'paquet'],
     default: 'piece'
   },
   
@@ -19,7 +25,7 @@ const ProduitSchema = new mongoose.Schema({
   categorie: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Categorie',
-    required: false,
+    required: true,
     default: null
   },
 

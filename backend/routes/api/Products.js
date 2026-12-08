@@ -2,6 +2,7 @@ const router = require("express").Router();
 const fs = require("fs");
 const path = require("path");
 const Produit = require("../../models/Product");
+const mongoose = require("mongoose");
 const multer = require("multer");
 const { uploadBuffer, destroyImage } = require("../../utils/cloudinary");
 
@@ -40,104 +41,91 @@ const deleteLocalImage = async (imageUrl) => {
 };
 
 router.post("/add", upload.array("images", 10), async (req, res) => {
-  const {
-    name,
-    description = "",
-    quantite,
-    prixAchat,
-    prixVente,
-    unite,
-    categorie,
-    sousCategorie
-  } = req.body;
-  const uniteGros = typeof req.body.uniteGros === "string" && req.body.uniteGros.trim() ? req.body.uniteGros.trim() : null;
-  const venteParGros = parseBoolean(req.body.venteParGros) || false;
-  const prixVenteGros = req.body.prixVenteGros !== undefined && req.body.prixVenteGros !== ""
-    ? Number(req.body.prixVenteGros)
-    : null;
+  try {
+    const {
+      name,
+      description,
+      quantite,
+      prixAchat,
+      prixVente,
+      unite,
+      categorie,
+      sousCategorie
+    } = req.body || {};
+    const nameValue = typeof name === "string" ? name.trim() : "";
+    const descriptionValue = typeof description === "string" ? description : "";
+    const categorieValue = typeof categorie === "string" ? categorie.trim() : "";
+    const sousCategorieValue = typeof sousCategorie === "string" && sousCategorie.trim()
+      ? sousCategorie.trim()
+      : null;
+    const uniteValue = typeof unite === "string" && unite.trim() ? unite.trim() : "piece";
+    const uniteGros = typeof req.body?.uniteGros === "string" && req.body.uniteGros.trim()
+      ? req.body.uniteGros.trim()
+      : null;
+    const venteParGros = parseBoolean(req.body?.venteParGros) || false;
+    const prixVenteGros = req.body?.prixVenteGros !== undefined && req.body.prixVenteGros !== ""
+      ? Number(req.body.prixVenteGros)
+      : null;
+    const parseOptionalNumber = (value) =>
+      value === undefined || value === "" ? 0 : Number(value);
+    const quantiteValue = parseOptionalNumber(quantite);
+    const prixAchatValue = parseOptionalNumber(prixAchat);
+    const prixVenteValue = prixVente !== undefined && prixVente !== "" ? Number(prixVente) : NaN;
+    if (!nameValue) {
+      return res.status(400).json({ status: "notok", msg: "Le nom du produit est requis." });
+    }
 
-  const quantiteValue = quantite !== undefined && quantite !== "" ? Number(quantite) : 0;
-  const prixAchatValue = prixAchat !== undefined && prixAchat !== "" ? Number(prixAchat) : 0;
-  const prixVenteValue = prixVente !== undefined && prixVente !== "" ? Number(prixVente) : 0;
-  const uniteValue = unite && unite.trim() ? unite : "piece";
-  const categorieValue = categorie && categorie.trim() ? categorie : null;
+    if (!categorieValue) {
+      return res.status(400).json({ status: "notok", msg: "La catégorie du produit est requise." });
+    }
 
-  console.log("=== DEBUG PRODUCT ADD ===");
-  console.log("req.body:", req.body);
-  console.log("categorie received:", categorie);
-  console.log("categorie type:", typeof categorie);
-  console.log("categorie is valid ObjectId:", categorieValue ? require('mongoose').Types.ObjectId.isValid(categorieValue) : "N/A");
+    if (!mongoose.Types.ObjectId.isValid(categorieValue)) {
+      return res.status(400).json({ status: "notok", msg: "ID de catégorie invalide." });
+    }
 
-  if (!name || !name.trim()) {
-    console.log("Validation failed - missing name");
-    return res.status(400).json({
-      status: "notok",
-      msg: "Le nom du produit est requis"
-    });
-  }
+    if (!Number.isFinite(prixVenteValue) || prixVenteValue < 0) {
+      return res.status(400).json({ status: "notok", msg: "Veuillez fournir un prix de vente valide." });
+    }
 
-  if (!sousCategorie || !sousCategorie.trim()) {
-    console.log("Validation failed - missing sousCategorie");
-    return res.status(400).json({
-      status: "notok",
-      msg: "La sous-famille du produit est requise"
-    });
-  }
+    if (
+      !Number.isFinite(quantiteValue) ||
+      quantiteValue < 0 ||
+      !Number.isFinite(prixAchatValue) ||
+      prixAchatValue < 0
+    ) {
+      return res.status(400).json({ status: "notok", msg: "La quantité et le prix d'achat doivent être valides." });
+    }
 
-  if (categorieValue && !require('mongoose').Types.ObjectId.isValid(categorieValue)) {
-    console.log("Invalid categorie ObjectId");
-    return res.status(400).json({
-      status: "notok",
-      msg: "ID de catégorie invalide"
-    });
-  }
+    if (venteParGros && (!Number.isFinite(prixVenteGros) || prixVenteGros < 0)) {
+      return res.status(400).json({
+        status: "notok",
+        msg: "Veuillez fournir un prix de vente par gros valide lorsque la vente par gros est activée."
+      });
+    }
 
-  if (venteParGros && (prixVenteGros == null || Number.isNaN(prixVenteGros))) {
-    console.log("Validation failed - prixVenteGros invalid");
-    return res.status(400).json({
-      status: "notok",
-      msg: "Veuillez fournir un prix de vente par gros valide lorsque la vente par gros est activée"
-    });
-  }
+    if (sousCategorieValue && !mongoose.Types.ObjectId.isValid(sousCategorieValue)) {
+      return res.status(400).json({ status: "notok", msg: "ID de sous-famille invalide." });
+    }
 
-  // Check if categorie exists when provided
-  if (categorieValue) {
     const Categorie = require("../../models/Categorie");
     const categorieExists = await Categorie.findById(categorieValue);
     if (!categorieExists) {
-      console.log("Categorie not found in database");
-      return res.status(400).json({
-        status: "notok",
-        msg: "Catégorie sélectionnée n'existe pas"
-      });
+      return res.status(400).json({ status: "notok", msg: "Catégorie sélectionnée inexistante." });
     }
-  }
 
-  const sousCategorieValue = sousCategorie && sousCategorie.trim() ? sousCategorie : null;
-  if (!sousCategorieValue || !require('mongoose').Types.ObjectId.isValid(sousCategorieValue)) {
-    console.log("Invalid sousCategorie ObjectId");
-    return res.status(400).json({
-      status: "notok",
-      msg: "ID de sous-famille invalide"
-    });
-  }
+    if (sousCategorieValue) {
+      const SubCategorie = require("../../models/SubCategorie");
+      const sousCategorieExists = await SubCategorie.findById(sousCategorieValue);
+      if (!sousCategorieExists) {
+        return res.status(400).json({ status: "notok", msg: "Sous-famille sélectionnée inexistante." });
+      }
+    }
 
-  const SubCategorie = require("../../models/SubCategorie");
-  const sousCategorieExists = await SubCategorie.findById(sousCategorieValue);
-  if (!sousCategorieExists) {
-    console.log("SousCategorie not found in database");
-    return res.status(400).json({
-      status: "notok",
-      msg: "Sous-famille sélectionnée n'existe pas"
-    });
-  }
+    const cloudinaryReady =
+      process.env.CLOUDINARY_CLOUD_NAME &&
+      process.env.CLOUDINARY_API_KEY &&
+      process.env.CLOUDINARY_API_SECRET;
 
-  const cloudinaryReady =
-    process.env.CLOUDINARY_CLOUD_NAME &&
-    process.env.CLOUDINARY_API_KEY &&
-    process.env.CLOUDINARY_API_SECRET;
-
-  try {
     console.log("Ajout produit: body=", req.body, "files=", req.files?.length);
 
     if (IS_VERCEL && req.files?.length && !cloudinaryReady) {
@@ -165,8 +153,8 @@ router.post("/add", upload.array("images", 10), async (req, res) => {
         : [];
 
     const newProduit = new Produit({
-      name,
-      description,
+      name: nameValue,
+      description: descriptionValue,
       quantite: quantiteValue,
       prixAchat: prixAchatValue,
       prixVente: prixVenteValue,
@@ -190,7 +178,7 @@ router.post("/add", upload.array("images", 10), async (req, res) => {
       produit: savedProduit
     });
   } catch (err) {
-    console.error("Erreur ajout produit:", err);
+    console.error("Erreur complète lors de l'ajout du produit:", err);
     res.status(500).json({
       status: "error",
       msg: "Erreur serveur lors de l'ajout du produit",
