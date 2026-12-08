@@ -3,6 +3,8 @@ const Categorie = require("../../models/Categorie");
 const Produit = require("../../models/Product");
 const multer = require("multer");
 const { uploadBuffer, destroyImage } = require("../../utils/cloudinary");
+const authMiddleware = require("../../middleware/authMiddleware");
+const adminOnly = require("../../middleware/adminOnly");
 
 const upload = multer({ storage: multer.memoryStorage() });
 const IS_VERCEL = Boolean(process.env.VERCEL);
@@ -17,7 +19,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.post("/add", upload.single("image"), async (req, res) => {
+router.post("/add", authMiddleware, adminOnly, upload.single("image"), async (req, res) => {
   const { nom, description } = req.body;
 
   if (!nom) {
@@ -97,7 +99,7 @@ router.post("/add", upload.single("image"), async (req, res) => {
   }
 });
 
-router.put("/update/:id", upload.single("image"), async (req, res) => {
+router.put("/update/:id", authMiddleware, adminOnly, upload.single("image"), async (req, res) => {
   const { id } = req.params;
   const { nom, description } = req.body;
 
@@ -170,7 +172,7 @@ router.put("/update/:id", upload.single("image"), async (req, res) => {
   }
 });
 
-router.delete("/delete/:id", async (req, res) => {
+router.delete("/delete/:id", authMiddleware, adminOnly, async (req, res) => {
   try {
     const productCount = await Produit.countDocuments({ categorie: req.params.id });
     if (productCount > 0) {

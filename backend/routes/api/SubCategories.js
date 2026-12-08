@@ -1,6 +1,8 @@
 const router = require("express").Router();
 const SubCategorie = require("../../models/SubCategorie");
 const Produit = require("../../models/Product");
+const authMiddleware = require("../../middleware/authMiddleware");
+const adminOnly = require("../../middleware/adminOnly");
 
 router.get("/", async (req, res) => {
   try {
@@ -12,7 +14,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.post("/add", async (req, res) => {
+router.post("/add", authMiddleware, adminOnly, async (req, res) => {
   const { nom } = req.body;
 
   if (!nom || !nom.trim()) {
@@ -32,7 +34,7 @@ router.post("/add", async (req, res) => {
   }
 });
 
-router.put("/update/:id", async (req, res) => {
+router.put("/update/:id", authMiddleware, adminOnly, async (req, res) => {
   const { id } = req.params;
   const { nom } = req.body;
 
@@ -57,7 +59,7 @@ router.put("/update/:id", async (req, res) => {
   }
 });
 
-router.delete("/delete/:id", async (req, res) => {
+router.delete("/delete/:id", authMiddleware, adminOnly, async (req, res) => {
   try {
     const productCount = await Produit.countDocuments({ sousCategorie: req.params.id });
     if (productCount > 0) {

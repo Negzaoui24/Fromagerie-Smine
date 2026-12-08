@@ -10,7 +10,8 @@ const SUPER_ADMIN_EMAILS = [
     "oussama.negzaoui24@gmail.com"
     
 ];
-const RESTRICTED_CREATION_ROLES = ["admin", "super_admin", "commercial"];
+const VALID_USER_ROLES = ["user", "gros", "commercial", "admin", "super_admin", "superviseur"];
+const RESTRICTED_CREATION_ROLES = ["admin", "super_admin", "commercial", "superviseur"];
 const isAdminRole = (role) => ["admin", "super_admin"].includes(role);
 const JWT_SECRET = process.env.JWT_SECRET || (config.has && config.has("jwtSecret") ? config.get("jwtSecret") : "dev_jwt_secret");
 const TOKEN_EXPIRE = process.env.TOKEN_EXPIRE || (config.has && config.has("tokenExpire") ? config.get("tokenExpire") : "1d");
@@ -20,8 +21,13 @@ const TOKEN_EXPIRE = process.env.TOKEN_EXPIRE || (config.has && config.has("toke
 router.post("/register", async (req, res) => {
     // Destructure required fields from req.body
 const { username, email, password, role, phone, address, fiscalId } = req.body;
+    const requestedRole = role || "user";
 
-    if (RESTRICTED_CREATION_ROLES.includes(role)) {
+    if (!VALID_USER_ROLES.includes(requestedRole)) {
+        return res.status(400).send({ status: "notok", msg: "Rôle utilisateur invalide." });
+    }
+
+    if (RESTRICTED_CREATION_ROLES.includes(requestedRole)) {
         const token = req.headers.authorization?.split(" ")[1];
 
         if (!token) {
@@ -33,6 +39,9 @@ const { username, email, password, role, phone, address, fiscalId } = req.body;
 
         try {
             const decoded = jwt.verify(token, JWT_SECRET);
+            if (!decoded.id || decoded.type === "reset") {
+                return res.status(401).send({ status: "invalidtoken", msg: "Token invalide." });
+            }
             const currentUser = await User.findById(decoded.id);
 
             if (!currentUser) {
@@ -42,8 +51,15 @@ const { username, email, password, role, phone, address, fiscalId } = req.body;
                 });
             }
 
+            if (requestedRole === "superviseur" && !isAdminRole(currentUser.role)) {
+                return res.status(403).send({
+                    status: "forbidden",
+                    msg: "Seuls les administrateurs peuvent créer un superviseur."
+                });
+            }
+
             // Seuls les super admins peuvent créer d'autres super admins
-            if (role === "super_admin" && !SUPER_ADMIN_EMAILS.includes(currentUser.email)) {
+            if (requestedRole === "super_admin" && !SUPER_ADMIN_EMAILS.includes(currentUser.email)) {
                 return res.status(403).send({
                     status: "forbidden",
                     msg: "Seuls les super admins peuvent créer d'autres super admins."
@@ -51,14 +67,14 @@ const { username, email, password, role, phone, address, fiscalId } = req.body;
             }
 
             // Les super admins et admins peuvent créer des admins normaux
-            if (role === "admin" && !["admin", "super_admin"].includes(currentUser.role) && !SUPER_ADMIN_EMAILS.includes(currentUser.email)) {
+            if (requestedRole === "admin" && !["admin", "super_admin"].includes(currentUser.role) && !SUPER_ADMIN_EMAILS.includes(currentUser.email)) {
                 return res.status(403).send({
                     status: "forbidden",
                     msg: "Seuls les admins peuvent ajouter d'autres admins."
                 });
             }
 
-            if (role === "commercial" && !["admin", "super_admin"].includes(currentUser.role) && !SUPER_ADMIN_EMAILS.includes(currentUser.email)) {
+            if (requestedRole === "commercial" && !["admin", "super_admin"].includes(currentUser.role) && !SUPER_ADMIN_EMAILS.includes(currentUser.email)) {
                 return res.status(403).send({
                     status: "forbidden",
                     msg: "Seuls les admins peuvent ajouter des commerciaux."
@@ -73,7 +89,7 @@ const { username, email, password, role, phone, address, fiscalId } = req.body;
     }
 
     // Check if any required fields are missing
-    if (!username || !email || !password || (!RESTRICTED_CREATION_ROLES.includes(role) && !fiscalId)) {
+    if (!username || !email || !password || (!RESTRICTED_CREATION_ROLES.includes(requestedRole) && !fiscalId)) {
       return res
         .status(400)
         .send({ status: "notok", msg: "Veuillez remplir tous les champs obligatoires, y compris la matricule fiscale." });
@@ -87,12 +103,12 @@ const { username, email, password, role, phone, address, fiscalId } = req.body;
                     .send({ status: "notokmail", msg: "Email already exists" });
             }
             // Create a new user instance
-                const accountStatus = RESTRICTED_CREATION_ROLES.includes(role) ? "approved" : "pending";
+                const accountStatus = RESTRICTED_CREATION_ROLES.includes(requestedRole) ? "approved" : "pending";
             const newUser = new User({
                     username,
                     email,
                     password,
-                    role: role || "user",
+                    role: requestedRole,
                     phone: phone || "",
                     address: address || "",
                     fiscalId: fiscalId || "",
@@ -184,7 +200,13 @@ router.get("/", authMiddleware, async (req, res) => {
     console.log("[GET /users] req.user:", req.user);
     const currentUser = await User.findById(req.user.id);
     console.log("[GET /users] currentUser found:", !!currentUser);
-    
+
+    if (currentUser?.role === "superviseur") {
+      const clients = await User.find({ role: "user" })
+        .select("_id username accountStatus createdAt");
+      return res.status(200).json({ status: "ok", users: clients });
+    }
+
     if (!currentUser || (!isAdminRole(currentUser.role) && !SUPER_ADMIN_EMAILS.includes(currentUser.email))) {
       console.log("[GET /users] Forbidden - user not admin");
       return res.status(403).json({ status: "forbidden", msg: "Accès interdit." });
@@ -202,6 +224,9 @@ router.get("/", authMiddleware, async (req, res) => {
 router.put("/:id", authMiddleware, async (req, res) => {
   try {
     const currentUser = await User.findById(req.user.id);
+    if (currentUser?.role === "superviseur") {
+      return res.status(403).json({ status: "forbidden", msg: "Le compte superviseur est en lecture seule." });
+    }
     if (!currentUser || (!isAdminRole(currentUser.role) && !SUPER_ADMIN_EMAILS.includes(currentUser.email))) {
       return res.status(403).json({ status: "forbidden", msg: "Accès interdit." });
     }
@@ -210,7 +235,15 @@ router.put("/:id", authMiddleware, async (req, res) => {
     const { username, email, role, accountStatus } = req.body;
     if (username) updatePayload.username = username;
     if (email) updatePayload.email = email;
-    if (role) updatePayload.role = role;
+    if (role !== undefined) {
+      if (!VALID_USER_ROLES.includes(role)) {
+        return res.status(400).json({ status: "notok", msg: "Rôle utilisateur invalide." });
+      }
+      if (role === "superviseur" && !isAdminRole(currentUser.role)) {
+        return res.status(403).json({ status: "forbidden", msg: "Seuls les administrateurs peuvent attribuer le rôle superviseur." });
+      }
+      updatePayload.role = role;
+    }
     if (accountStatus && ["pending", "approved", "rejected"].includes(accountStatus)) {
       updatePayload.accountStatus = accountStatus;
     }
@@ -230,6 +263,9 @@ router.put("/:id", authMiddleware, async (req, res) => {
 router.delete("/:id", authMiddleware, async (req, res) => {
   try {
     const currentUser = await User.findById(req.user.id);
+    if (currentUser?.role === "superviseur") {
+      return res.status(403).json({ status: "forbidden", msg: "Le compte superviseur est en lecture seule." });
+    }
     if (!currentUser || (!isAdminRole(currentUser.role) && !SUPER_ADMIN_EMAILS.includes(currentUser.email))) {
       return res.status(403).json({ status: "forbidden", msg: "Accès interdit." });
     }

@@ -1,5 +1,6 @@
 const router = require("express").Router();
 const authMiddleware = require("../middleware/authMiddleware");
+const adminOnly = require("../middleware/adminOnly");
 const SiteSetting = require("../models/SiteSetting");
 
 const HERO_MEDIA_KEY = "hero-media";
@@ -14,7 +15,7 @@ router.get("/hero-media", async (req, res) => {
   }
 });
 
-router.put("/hero-media", authMiddleware, async (req, res) => {
+router.put("/hero-media", authMiddleware, adminOnly, async (req, res) => {
   const { kind, src, name } = req.body || {};
   if (!["image", "video"].includes(kind) || typeof src !== "string" || !src.startsWith("https://")) {
     return res.status(400).json({
@@ -42,7 +43,7 @@ router.put("/hero-media", authMiddleware, async (req, res) => {
   }
 });
 
-router.delete("/hero-media", authMiddleware, async (req, res) => {
+router.delete("/hero-media", authMiddleware, adminOnly, async (req, res) => {
   try {
     await SiteSetting.deleteOne({ key: HERO_MEDIA_KEY });
     return res.status(200).json({ status: "ok", data: null });

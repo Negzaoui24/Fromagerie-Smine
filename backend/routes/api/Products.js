@@ -5,6 +5,8 @@ const Produit = require("../../models/Product");
 const mongoose = require("mongoose");
 const multer = require("multer");
 const { uploadBuffer, destroyImage } = require("../../utils/cloudinary");
+const authMiddleware = require("../../middleware/authMiddleware");
+const adminOnly = require("../../middleware/adminOnly");
 
 const upload = multer({ storage: multer.memoryStorage() });
 const LOCAL_UPLOAD_DIR = path.join(__dirname, "../../uploads/products");
@@ -40,7 +42,7 @@ const deleteLocalImage = async (imageUrl) => {
   }
 };
 
-router.post("/add", upload.array("images", 10), async (req, res) => {
+router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async (req, res) => {
   try {
     const {
       name,
@@ -221,7 +223,7 @@ router.get("/allProducts", async (req, res) => {
   }
 });
 
-router.put("/update/:id", upload.array("images", 10), async (req, res) => {
+router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10), async (req, res) => {
   const cloudinaryReady =
     process.env.CLOUDINARY_CLOUD_NAME &&
     process.env.CLOUDINARY_API_KEY &&
@@ -321,7 +323,7 @@ router.put("/update/:id", upload.array("images", 10), async (req, res) => {
   }
 });
 
-router.delete("/delete/:id", async (req, res) => {
+router.delete("/delete/:id", authMiddleware, adminOnly, async (req, res) => {
   try {
     const deletedProduit = await Produit.findByIdAndDelete(req.params.id);
 

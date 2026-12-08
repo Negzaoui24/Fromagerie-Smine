@@ -33,7 +33,7 @@ const App = () => {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/profile" element={
-        <ProtectedRoute loginPath="/Login">
+        <ProtectedRoute requiredRoles={["user", "gros", "commercial", "admin", "super_admin"]} loginPath="/Login">
           <>
             <Navbar space="client" />
             <EditProfile />
@@ -104,7 +104,7 @@ const App = () => {
       <Route path="/admin/categories" element={<Navigate to="/admin/dashboard" replace />} />
 
       <Route path="/admin/dashboard" element={
-        <ProtectedRoute requiredRoles={["admin", "super_admin"]} loginPath="/Login">
+        <ProtectedRoute requiredRoles={["admin", "super_admin", "superviseur"]} loginPath="/Login">
           <>
             <Navbar space="admin" />
             <AdminDashboard />

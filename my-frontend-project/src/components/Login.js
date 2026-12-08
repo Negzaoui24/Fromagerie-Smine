@@ -85,7 +85,7 @@ const Login = () => {
             // Déterminer la destination selon le rôle
             let redirectPath = "/client/home"; // Par défaut
             
-            if (role === "admin" || role === "super_admin") {
+            if (role === "admin" || role === "super_admin" || role === "superviseur") {
                 redirectPath = "/admin/dashboard";
             } else if (role === "commercial") {
                 redirectPath = "/commercial";

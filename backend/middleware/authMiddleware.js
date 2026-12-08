@@ -10,46 +10,72 @@ const parseCookies = (cookieHeader = "") =>
     return cookies;
   }, {});
 
-const authMiddleware = async (req, res, next) => {
-  const JWT_SECRET = process.env.JWT_SECRET || config.get("jwtSecret");
-
+const getRequestToken = (req) => {
   const headerToken = req.headers.authorization?.split(" ")[1];
   const cookies = parseCookies(req.headers.cookie || "");
-  const token = headerToken || cookies.auth_token;
+  return headerToken || cookies.auth_token;
+};
+
+const verifyAndLoadUser = async (token) => {
+  const JWT_SECRET = process.env.JWT_SECRET || config.get("jwtSecret");
+  const decoded = jwt.verify(token, JWT_SECRET);
+  if (!decoded.id || decoded.type === "reset") {
+    throw new Error("Token invalide.");
+  }
+
+  const user = await User.findById(decoded.id).select("role email username");
+  if (!user) {
+    throw new Error("Utilisateur non trouvé.");
+  }
+
+  return {
+    ...decoded,
+    role: user.role,
+    email: user.email,
+    name: user.username
+  };
+};
+
+const authMiddleware = async (req, res, next) => {
+  if (req.user) {
+    return next();
+  }
 
   console.log("[authMiddleware] Checking token...");
-  console.log("[authMiddleware] headerToken:", headerToken ? "present" : "missing");
-  console.log("[authMiddleware] cookies.auth_token:", cookies.auth_token ? "present" : "missing");
-  console.log("[authMiddleware] final token:", token ? "present" : "missing");
+  try {
+    const token = getRequestToken(req);
+    if (!token) {
+      return res.status(401).json({ message: "Accès refusé. Aucun token fourni.", status: "notok" });
+    }
 
-  if (!token) {
-    console.log("[authMiddleware] No token provided");
-    return res.status(401).json({ message: "Accès refusé. Aucun token fourni.", status: "notok" });
+    req.user = await verifyAndLoadUser(token);
+    console.log("[authMiddleware] Token verified successfully:", { id: req.user.id, role: req.user.role });
+    return next();
+  } catch (err) {
+    console.error("[authMiddleware] Token verification failed:", err.message);
+    return res.status(401).json({ message: "Token invalide.", status: "notok", error: err.message });
+  }
+};
+
+authMiddleware.optional = async (req, res, next) => {
+  if (req.user) {
+    return next();
+  }
+  const hasAuthorizationHeader = Boolean(req.headers.authorization);
+  const hasAuthCookie = /(?:^|;)\s*auth_token=/.test(req.headers.cookie || "");
+  if (!hasAuthorizationHeader && !hasAuthCookie) {
+    return next();
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    console.log("[authMiddleware] Token verified successfully:", { id: decoded.id, role: decoded.role });
-
-    let userInfo = decoded;
-    if (!decoded.role && decoded.id) {
-      const user = await User.findById(decoded.id).select("role email username");
-      if (user) {
-        userInfo = {
-          ...decoded,
-          role: user.role,
-          email: user.email,
-          name: user.username
-        };
-      }
+    const token = getRequestToken(req);
+    if (token) {
+      req.user = await verifyAndLoadUser(token);
     }
-
-    req.user = userInfo;
-    next();
   } catch (err) {
-    console.error("[authMiddleware] Token verification failed:", err.message);
-    res.status(401).json({ message: "Token invalide.", status: "notok", error: err.message });
+    console.error("[authMiddleware] Optional token ignored:", err.message);
   }
+  return next();
 };
 
 module.exports = authMiddleware;

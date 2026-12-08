@@ -74,6 +74,7 @@ function Navbar({ space }) {
   const isGrosSpace = currentSpace === "gros";
   const isClientSpace = currentSpace === "client";
   const isAuthenticated = Boolean(token);
+  const isSuperviseur = localStorage.getItem("role") === "superviseur";
 
   const handleMenuClick = (callback) => {
     callback();
@@ -112,10 +113,10 @@ function Navbar({ space }) {
   }, [token]);
 
   useEffect(() => {
-    if (token && isAdminSpace) {
+    if (token && isAdminSpace && !isSuperviseur) {
       fetchNotifications();
     }
-  }, [token, isAdminSpace, fetchNotifications]);
+  }, [token, isAdminSpace, isSuperviseur, fetchNotifications]);
 
   useEffect(() => {
     if (!menuOpen) {
@@ -158,7 +159,9 @@ function Navbar({ space }) {
     : isGrosSpace
       ? "/gros"
       : "/client/home";
-  const brandLabel = isAdminSpace ? "Espace Admin" : isGrosSpace ? "Vente en gros" : "Fromagerie Smine";
+  const brandLabel = isAdminSpace
+    ? isSuperviseur ? "Espace Superviseur" : "Espace Admin"
+    : isGrosSpace ? "Vente en gros" : "Fromagerie Smine";
   const showGrosLinkInClientMenu = isClientSpace && location.pathname !== "/client/home";
   const showClientDashboardLink = isClientSpace && location.pathname !== "/client/home";
   const links = isAdminSpace
@@ -365,7 +368,7 @@ function Navbar({ space }) {
               ? "Vente en gros - Connexion clients"
               : "Bienvenue a Fromagerie Smine"}
         </span>
-        {token && isAdminSpace && (
+        {token && isAdminSpace && !isSuperviseur && (
           <div className="notification-wrapper">
             <button
               type="button"
@@ -482,13 +485,15 @@ function Navbar({ space }) {
             ))}
             {token ? (
               <>
-                <button
-                  className="nav-link"
-                  onClick={() => handleMenuClick(() => navigate("/profile"))}
-                  type="button"
-                >
-                  Modifier mes données
-                </button>
+                {!isSuperviseur && (
+                  <button
+                    className="nav-link"
+                    onClick={() => handleMenuClick(() => navigate("/profile"))}
+                    type="button"
+                  >
+                    Modifier mes données
+                  </button>
+                )}
                 <button
                   className="nav-link logout-link"
                   onClick={() => handleMenuClick(handleLogout)}

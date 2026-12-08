@@ -70,18 +70,21 @@ function AdminDashboard() {
   const currentUserName = localStorage.getItem("name") || "vous";
   const currentUserRole = localStorage.getItem("role") || "";
   const navigate = useNavigate();
-  const canCreateAdmin = SUPER_ADMIN_EMAILS.includes(currentAdminEmail) || currentUserRole === "super_admin" || currentUserRole === "admin";
+  const canCreateAdmin = currentUserRole === "super_admin" || currentUserRole === "admin";
+  const isSuperviseur = currentUserRole === "superviseur";
   const isCommercialUser = currentUserRole === "commercial";
-  const canViewOrders = currentUserRole === "admin" || currentUserRole === "super_admin" || isCommercialUser;
+  const canViewOrders = currentUserRole === "admin" || currentUserRole === "super_admin" || isCommercialUser || isSuperviseur;
+  const canViewUsers = canCreateAdmin || isSuperviseur;
   const visiblePanels = useMemo(() => {
+    if (isSuperviseur) return panels.filter(panel => panel.id === "orders" || panel.id === "users");
     if (canCreateAdmin) return panels;
     if (isCommercialUser) return panels.filter(panel => panel.id === "orders");
     return [];
-  }, [canCreateAdmin, isCommercialUser]);
+  }, [canCreateAdmin, isCommercialUser, isSuperviseur]);
   const [searchParams] = useSearchParams();
   const [activePanel, setActivePanel] = useState(() => {
     // Pour utilisateurs commerciaux, afficher le panneau des ordres par défaut
-    if (isCommercialUser) {
+    if (isCommercialUser || isSuperviseur) {
       return "orders";
     }
     // Pour admins, afficher d'abord les boutons d'action, pas la gestion des categories
@@ -164,6 +167,10 @@ function AdminDashboard() {
   }, [searchParams, canViewOrders]);
 
   useEffect(() => {
+    if (!canCreateAdmin) {
+      return undefined;
+    }
+
     let isMounted = true;
     api.get(buildApiUrl("/settings/hero-media"))
       .then((response) => {
@@ -181,7 +188,7 @@ function AdminDashboard() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [canCreateAdmin]);
 
   useEffect(() => {
     if (activePanel !== "orders" || !highlightOrderId || orders.length === 0) {
@@ -356,7 +363,7 @@ function AdminDashboard() {
   };
 
   const fetchUsers = useCallback(async () => {
-    if (!canCreateAdmin) {
+    if (!canViewUsers) {
       return;
     }
 
@@ -375,10 +382,10 @@ function AdminDashboard() {
     } finally {
       setUsersLoading(false);
     }
-  }, [canCreateAdmin]);
+  }, [canViewUsers]);
 
   const fetchCommercials = useCallback(async () => {
-    if (!canCreateAdmin) {
+    if (!canCreateAdmin && !isSuperviseur) {
       return;
     }
 
@@ -394,7 +401,7 @@ function AdminDashboard() {
     } finally {
       setCommercialsLoading(false);
     }
-  }, [canCreateAdmin]);
+  }, [canCreateAdmin, isSuperviseur]);
 
   const fetchOrders = useCallback(async () => {
     if (!canViewOrders) {
@@ -430,11 +437,11 @@ function AdminDashboard() {
     if (activePanel === "orders") {
       setSelectedCommercialId("");
       fetchOrders();
-      if (canCreateAdmin) {
+      if (canCreateAdmin || isSuperviseur) {
         fetchCommercials();
       }
     }
-  }, [activePanel, fetchOrders, fetchCommercials, canCreateAdmin]);
+  }, [activePanel, fetchOrders, fetchCommercials, canCreateAdmin, isSuperviseur]);
 
   const startEditingUser = (user) => {
     setEditingUserId(user._id);
@@ -741,6 +748,20 @@ function AdminDashboard() {
                   />
                   <span>Commercial</span>
                 </label>
+                {canCreateAdmin && (
+                  <label className="admin-radio-option">
+                    <input
+                      type="radio"
+                      name="role"
+                      value="superviseur"
+                      checked={adminForm.role === "superviseur"}
+                      onChange={(event) =>
+                        setAdminForm({ ...adminForm, role: event.target.value })
+                      }
+                    />
+                    <span>Superviseur</span>
+                  </label>
+                )}
               </div>
             </label>
 
@@ -888,9 +909,12 @@ function AdminDashboard() {
             </div>
           ) : (
             <div className="admin-users-table">
+              {isSuperviseur && users.length === 0 && (
+                <p className="admin-empty-state">Aucun client trouvé.</p>
+              )}
               {users.map((user) => (
                 <div key={user._id} className="admin-users-row">
-                  {editingUserId === user._id ? (
+                  {!isSuperviseur && editingUserId === user._id ? (
                     <div className="admin-users-editing">
                       <label>
                         <span>Nom</span>
@@ -919,13 +943,20 @@ function AdminDashboard() {
                             handleEditFieldChange("role", event.target.value)
                           }
                         >
-                          {["user", "commercial", "admin", "super_admin"].map((role) => (
+                          {["user", "commercial", "admin", "super_admin", ...(canCreateAdmin ? ["superviseur"] : [])].map((role) => (
                             <option key={role} value={role}>
                               {role}
                             </option>
                           ))}
                         </select>
                       </label>
+                    </div>
+                  ) : isSuperviseur ? (
+                    <div className="admin-users-info">
+                      <strong>{user.username}</strong>
+                      <span className={`admin-users-status admin-users-status-${user.accountStatus || "approved"}`}>
+                        {user.accountStatus || "approved"}
+                      </span>
                     </div>
                   ) : (
                     <div className="admin-users-info">
@@ -943,33 +974,35 @@ function AdminDashboard() {
                       </span>
                     </div>
                   )}
-                  <div className="admin-users-actions">
-                    {editingUserId === user._id ? (
-                      <>
-                        <button type="button" onClick={handleSaveUser}>
-                          Enregistrer
-                        </button>
-                        <button type="button" onClick={handleCancelEdit}>
-                          Annuler
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        {user.accountStatus === "pending" && (
-                          <>
-                            <button type="button" onClick={() => handleUpdateUserStatus(user._id, "approved")}>Approuver</button>
-                            <button type="button" onClick={() => handleUpdateUserStatus(user._id, "rejected")}>Refuser</button>
-                          </>
-                        )}
-                        <button type="button" onClick={() => startEditingUser(user)}>
-                          Modifier
-                        </button>
-                        <button type="button" onClick={() => handleDeleteUser(user._id)}>
-                          Supprimer
-                        </button>
-                      </>
-                    )}
-                  </div>
+                  {!isSuperviseur && (
+                    <div className="admin-users-actions">
+                      {editingUserId === user._id ? (
+                        <>
+                          <button type="button" onClick={handleSaveUser}>
+                            Enregistrer
+                          </button>
+                          <button type="button" onClick={handleCancelEdit}>
+                            Annuler
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          {user.accountStatus === "pending" && (
+                            <>
+                              <button type="button" onClick={() => handleUpdateUserStatus(user._id, "approved")}>Approuver</button>
+                              <button type="button" onClick={() => handleUpdateUserStatus(user._id, "rejected")}>Refuser</button>
+                            </>
+                          )}
+                          <button type="button" onClick={() => startEditingUser(user)}>
+                            Modifier
+                          </button>
+                          <button type="button" onClick={() => handleDeleteUser(user._id)}>
+                            Supprimer
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -985,7 +1018,7 @@ function AdminDashboard() {
 
     if (activePanel === "orders") {
       const filteredOrders = selectedCommercialId
-        ? orders.filter((order) => order.commercial._id === selectedCommercialId)
+        ? orders.filter((order) => order.commercial?._id === selectedCommercialId)
         : orders;
 
       return (
@@ -995,7 +1028,7 @@ function AdminDashboard() {
           )}
           
           {/* Selector de commercial solo para admins */}
-          {canCreateAdmin && (
+          {(canCreateAdmin || isSuperviseur) && (
             <div className="admin-form-field" style={{ marginBottom: "2rem" }}>
               <label>
                 <span>Filtrer par commercial</span>
@@ -1067,21 +1100,23 @@ function AdminDashboard() {
                       </li>
                     ))}
                   </ul>
-                  <label className="admin-order-status-picker">
-                    <span>Statut</span>
-                    <select
-                      value={order.status || "pending"}
-                      onChange={(event) =>
-                        handleUpdateOrderStatus(order._id, event.target.value)
-                      }
-                    >
-                      {VALID_ORDER_STATUSES.map((status) => (
-                        <option key={status} value={status}>
-                          {status}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {!isSuperviseur && (
+                    <label className="admin-order-status-picker">
+                      <span>Statut</span>
+                      <select
+                        value={order.status || "pending"}
+                        onChange={(event) =>
+                          handleUpdateOrderStatus(order._id, event.target.value)
+                        }
+                      >
+                        {VALID_ORDER_STATUSES.map((status) => (
+                          <option key={status} value={status}>
+                            {status}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </article>
               ))}
             </div>
@@ -1107,17 +1142,21 @@ function AdminDashboard() {
       <section className="admin-simple-hero">
         <div className="admin-simple-hero-content">
           <p className="admin-kicker">
-            {isCommercialUser ? "Espace commercial" : "Espace admin"}
+            {isSuperviseur ? "Espace superviseur" : isCommercialUser ? "Espace commercial" : "Espace admin"}
           </p>
           <h1>
-            {isCommercialUser
-              ? "Gestion des commandes"
-              : "Administration simple et rapide"}
+            {isSuperviseur
+              ? "Consultation des commandes et des clients"
+              : isCommercialUser
+                ? "Gestion des commandes"
+                : "Administration simple et rapide"}
           </h1>
           <p>
-            {isCommercialUser
-              ? "Consultez les commandes qui vous sont assignées et suivez leur evolution."
-              : "Utilisez les boutons ci-dessous pour gerer les categories, les produits, creer un admin ou modifier la video de la page client."}
+            {isSuperviseur
+              ? "Consultez les commandes et la liste des clients en lecture seule."
+              : isCommercialUser
+                ? "Consultez les commandes qui vous sont assignées et suivez leur evolution."
+                : "Utilisez les boutons ci-dessous pour gerer les categories, les produits, creer un admin ou modifier la video de la page client."}
           </p>
           {isCommercialUser && (
   <div className="admin-hero-actions">
@@ -1141,7 +1180,7 @@ function AdminDashboard() {
     </p>
   </div>
 )}
-          {!isCommercialUser && (
+          {!isCommercialUser && !isSuperviseur && (
             <div className="admin-hero-actions">
              
               <button
@@ -1154,7 +1193,7 @@ function AdminDashboard() {
               </button>
             </div>
           )}
-          {pushStatus && (
+          {!isSuperviseur && pushStatus && (
             <p className="admin-hint" style={{ marginTop: 10 }}>
               {pushStatus}
             </p>

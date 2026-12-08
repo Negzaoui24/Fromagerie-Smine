@@ -15,6 +15,7 @@ const notifications = require("./routes/api/notifications");
 const pushRoutes = require("./routes/api/push");
 const subcategories = require("./routes/api/SubCategories");
 const settings = require("./routes/settings");
+const supervisorReadOnly = require("./middleware/supervisorReadOnly");
 const app = express();
 
 // Pour analyser le corps des requêtes HTTP (JSON)
@@ -92,6 +93,8 @@ app.use(async (req, res, next) => {
     res.status(503).json({ status: "error", msg: "Service temporairement indisponible." });
   }
 });
+
+app.use(supervisorReadOnly);
 
 // Routes
 app.use("/users", users);

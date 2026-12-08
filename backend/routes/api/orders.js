@@ -244,7 +244,7 @@ router.get("/client", authMiddleware, async (req, res) => {
 });
 
 router.get("/", authMiddleware, async (req, res) => {
-  if (!isAdminRole(req.user.role)) {
+  if (!isAdminRole(req.user.role) && normalizeRole(req.user.role) !== "superviseur") {
     return res.status(403).json({ status: "forbidden", msg: "Accès interdit." });
   }
 
