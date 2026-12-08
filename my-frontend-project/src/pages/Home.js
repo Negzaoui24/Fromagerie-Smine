@@ -9,7 +9,7 @@ const categoryAccents = ["gold", "cream", "copper"];
 
 function Home() {
   const location = useLocation();
-  const { clientHeroMedia, setClientHeroMedia } = useClientHeroMedia();
+  const { clientHeroMedia } = useClientHeroMedia();
   const [message, setMessage] = useState("");
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);

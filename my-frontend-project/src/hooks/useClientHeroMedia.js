@@ -1,54 +1,40 @@
 import { useState, useEffect } from "react";
+import api, { buildApiUrl } from "../api";
+
+const defaultHeroMedia = {
+  kind: "video",
+  src: "https://res.cloudinary.com/davdhrcwz/video/upload/v1783335288/SnapSave_App_4496105043840517_1080p_uyuv7x.mp4",
+  name: "videoHero"
+};
 
 /**
  * Hook pour gérer le média hero du client
  * Charge automatiquement videoHero.mp4 par défaut
  */
 export const useClientHeroMedia = () => {
-  const [clientHeroMedia, setClientHeroMedia] = useState(() => {
-    const savedMedia = localStorage.getItem("clientHeroMedia");
-    if (savedMedia) {
-      try {
-        return JSON.parse(savedMedia);
-      } catch (err) {
-        console.warn("Impossible de parser clientHeroMedia:", err);
-        return null;
-      }
-    }
-
-    // Fallback: vérifier l'ancien format
-    const legacyVideo = localStorage.getItem("clientHeroVideo");
-    return legacyVideo ? { kind: "video", src: legacyVideo, name: "video" } : null;
-  });
+  const [clientHeroMedia, setClientHeroMedia] = useState(null);
 
   useEffect(() => {
-    // Si pas de vidéo, charger la vidéo par défaut depuis Cloudinary
-    if (!clientHeroMedia) {
-      const defaultHero = {
-        kind: "video",
-        src: "https://res.cloudinary.com/davdhrcwz/video/upload/v1783335288/SnapSave_App_4496105043840517_1080p_uyuv7x.mp4",
-        name: "videoHero"
-      };
-      setClientHeroMedia(defaultHero);
-      try {
-        localStorage.setItem("clientHeroMedia", JSON.stringify(defaultHero));
-      } catch (err) {
-        console.warn("Impossible de sauvegarder clientHeroMedia:", err);
-      }
-    }
-  }, [clientHeroMedia]);
+    let isMounted = true;
+    api.get(buildApiUrl("/settings/hero-media"))
+      .then((response) => {
+        if (isMounted) {
+          setClientHeroMedia(response.data.data || defaultHeroMedia);
+        }
+      })
+      .catch((error) => {
+        console.error("Impossible de récupérer le média de la page client:", error);
+        if (isMounted) {
+          setClientHeroMedia(defaultHeroMedia);
+        }
+      });
 
-  // Fonction pour mettre à jour le média
-  const updateClientHeroMedia = (newMedia) => {
-    setClientHeroMedia(newMedia);
-    try {
-      localStorage.setItem("clientHeroMedia", JSON.stringify(newMedia));
-    } catch (err) {
-      console.warn("Impossible de sauvegarder clientHeroMedia:", err);
-    }
-  };
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
-  return { clientHeroMedia, setClientHeroMedia: updateClientHeroMedia };
+  return { clientHeroMedia };
 };
 
 export default useClientHeroMedia;

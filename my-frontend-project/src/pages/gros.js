@@ -47,7 +47,7 @@ function GrosPage() {
     }
   });
   const [activeView, setActiveView] = useState("catalog");
-  const { clientHeroMedia, setClientHeroMedia } = useClientHeroMedia();
+  const { clientHeroMedia } = useClientHeroMedia();
   const viewSections = {
     catalog: "products",
     cart: "cart",

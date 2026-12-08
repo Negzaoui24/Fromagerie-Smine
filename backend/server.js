@@ -14,6 +14,7 @@ const orders = require("./routes/api/orders");
 const notifications = require("./routes/api/notifications");
 const pushRoutes = require("./routes/api/push");
 const subcategories = require("./routes/api/SubCategories");
+const settings = require("./routes/settings");
 const app = express();
 
 // Pour analyser le corps des requêtes HTTP (JSON)
@@ -102,6 +103,7 @@ app.use("/orders", orders);
 app.use("/notifications", notifications);
 app.use("/push", pushRoutes);
 app.use("/stripe", createPaymentIntent);
+app.use("/settings", settings);
 
 // Global error handler middleware
 app.use((err, req, res, next) => {

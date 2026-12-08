@@ -94,10 +94,7 @@ function AdminDashboard() {
     role: "admin"
   });
   const [adminMessage, setAdminMessage] = useState({ text: "", type: "" });
-  const [heroMedia, setHeroMedia] = useState(() => {
-    const savedMedia = localStorage.getItem("clientHeroMedia");
-    return savedMedia ? JSON.parse(savedMedia) : null;
-  });
+  const [heroMedia, setHeroMedia] = useState(null);
   const [adminSettings, setAdminSettings] = useState(() => {
     try {
       const savedSettings = localStorage.getItem("adminSettings");
@@ -165,6 +162,26 @@ function AdminDashboard() {
       setHighlightOrderId(orderIdParam);
     }
   }, [searchParams, canViewOrders]);
+
+  useEffect(() => {
+    let isMounted = true;
+    api.get(buildApiUrl("/settings/hero-media"))
+      .then((response) => {
+        if (isMounted) {
+          setHeroMedia(response.data.data);
+        }
+      })
+      .catch((error) => {
+        console.error("Impossible de récupérer le média de la page client:", error);
+        if (isMounted) {
+          setVideoMessage(error.response?.data?.msg || "Impossible de récupérer le visuel de la page client.");
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (activePanel !== "orders" || !highlightOrderId || orders.length === 0) {
@@ -292,7 +309,7 @@ function AdminDashboard() {
     event.preventDefault();
   };
 
-  const handleMediaSelection = (event) => {
+  const handleMediaSelection = async (event) => {
     const file = event.target.files?.[0];
 
     if (!file) {
@@ -307,20 +324,35 @@ function AdminDashboard() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const nextMedia = {
-        kind: isVideo ? "video" : "image",
-        src: reader.result,
-        name: file.name
-      };
+    const cloudName = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME;
+    const uploadPreset = process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET;
+    if (!cloudName || !uploadPreset) {
+      setVideoMessage("Configurez les variables Cloudinary pour envoyer le visuel.");
+      return;
+    }
 
+    const kind = isVideo ? "video" : "image";
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("upload_preset", uploadPreset);
+
+    try {
+      const uploadResponse = await fetch(
+        `https://api.cloudinary.com/v1_1/${cloudName}/${kind}/upload`,
+        { method: "POST", body: formData }
+      );
+      const uploadData = await uploadResponse.json();
+      if (!uploadResponse.ok || !uploadData.secure_url) {
+        throw new Error(uploadData.error?.message || "L'envoi du fichier vers Cloudinary a échoué.");
+      }
+
+      const nextMedia = { kind, src: uploadData.secure_url, name: file.name };
+      await api.put(buildApiUrl("/settings/hero-media"), nextMedia);
       setHeroMedia(nextMedia);
-      localStorage.setItem("clientHeroMedia", JSON.stringify(nextMedia));
-      localStorage.removeItem("clientHeroVideo");
       setVideoMessage("Le visuel de la page client a ete mis a jour.");
-    };
-    reader.readAsDataURL(file);
+    } catch (error) {
+      setVideoMessage(error.response?.data?.msg || error.message || "Impossible d'enregistrer le visuel de la page client.");
+    }
   };
 
   const fetchUsers = useCallback(async () => {
@@ -809,11 +841,14 @@ function AdminDashboard() {
               <button
                 className="admin-secondary-button"
                 type="button"
-                onClick={() => {
-                  setHeroMedia(null);
-                  localStorage.removeItem("clientHeroMedia");
-                  localStorage.removeItem("clientHeroVideo");
-                  setVideoMessage("Le visuel personnalise a ete retire.");
+                onClick={async () => {
+                  try {
+                    await api.delete(buildApiUrl("/settings/hero-media"));
+                    setHeroMedia(null);
+                    setVideoMessage("Le visuel personnalise a ete retire.");
+                  } catch (error) {
+                    setVideoMessage(error.response?.data?.msg || "Impossible de supprimer le visuel de la page client.");
+                  }
                 }}
               >
                 Reinitialiser
