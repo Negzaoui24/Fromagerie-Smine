@@ -4,6 +4,7 @@ const supervisorAllowedRoutes = [
   { method: "GET", path: "/orders" },
   { method: "GET", path: "/users" },
   { method: "GET", path: "/users/commercials" },
+  { method: "POST", path: "/users/register" },
   { method: "POST", path: "/users/login" },
   { method: "POST", path: "/users/logout" }
 ];

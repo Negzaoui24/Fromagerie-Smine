@@ -1,5 +1,6 @@
 const webpush = require("web-push");
 const PushSubscription = require("../models/PushSubscription");
+const User = require("../models/User");
 
 const vapidPublicKey = process.env.VAPID_PUBLIC_KEY;
 const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY;
@@ -13,11 +14,11 @@ if (vapidPublicKey && vapidPrivateKey && vapidEmail) {
   webpush.setVapidDetails(`mailto:${vapidEmail}`, vapidPublicKey, vapidPrivateKey);
 }
 
-const saveSubscription = async (subscription) => {
+const saveSubscription = async (subscription, userId) => {
   try {
     await PushSubscription.findOneAndUpdate(
       { endpoint: subscription.endpoint },
-      subscription,
+      { $set: { ...subscription, userId } },
       { upsert: true, new: true }
     );
     console.log("[push] Abonnement admin enregistré en base");
@@ -67,8 +68,46 @@ const notifyAdminPush = async (order) => {
   }
 };
 
+const notifyNewAccountRequestPush = async (user) => {
+  if (!vapidPublicKey || !vapidPrivateKey || !vapidEmail) {
+    console.warn("[push] VAPID non configuré, notification de demande de compte non envoyée.");
+    return;
+  }
+
+  try {
+    const admins = await User.find({ role: { $in: ["admin", "super_admin"] } }).select("_id");
+    if (admins.length === 0) return;
+
+    const subscriptions = await PushSubscription.find({
+      userId: { $in: admins.map((admin) => admin._id) }
+    });
+    if (subscriptions.length === 0) {
+      console.warn("[push] Aucun abonnement admin disponible pour les demandes de compte.");
+      return;
+    }
+
+    const payload = JSON.stringify({
+      title: "Nouvelle demande de compte",
+      body: `${user.username} (${user.email}) a soumis une demande de compte.`,
+      icon: "/logo192.png",
+      data: { url: "/admin/dashboard?panel=users" }
+    });
+    const results = await Promise.allSettled(
+      subscriptions.map((subscription) => webpush.sendNotification(subscription, payload))
+    );
+    results.forEach((result) => {
+      if (result.status === "rejected") {
+        console.error("[push] Erreur envoi notification de demande de compte:", result.reason);
+      }
+    });
+  } catch (error) {
+    console.error("[push] Erreur préparation notification de demande de compte:", error);
+  }
+};
+
 module.exports = {
   saveSubscription,
   notifyAdminPush,
+  notifyNewAccountRequestPush,
   vapidPublicKey
 };

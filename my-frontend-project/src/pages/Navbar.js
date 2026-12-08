@@ -146,6 +146,12 @@ function Navbar({ space }) {
     await markNotificationRead(notification._id);
     setNotificationOpen(false);
 
+    const targetUrl = notification.data?.url;
+    if (targetUrl) {
+      navigate(targetUrl);
+      return;
+    }
+
     const orderId = notification.data?.orderId;
     if (orderId) {
       navigate(`/admin/dashboard?panel=orders&orderId=${orderId}`);

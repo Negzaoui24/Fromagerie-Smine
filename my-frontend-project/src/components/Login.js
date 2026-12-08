@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import "./Auth.css";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Link } from "react-router-dom";
@@ -12,6 +12,10 @@ const Login = () => {
     const [redirecting, setRedirecting] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
+
+    useEffect(() => {
+        localStorage.removeItem("token");
+    }, []);
 
     // Déterminer le type de page selon la route d'origine
     const isGrosPath = location.pathname.includes("gros");
@@ -65,7 +69,7 @@ const Login = () => {
         setMessage("");
 
         try {
-            const res = await api.post("/users/login", formData);
+            const res = await api.post("/users/login", formData, { skipAuth: true });
             const roleRaw = res.data.role || "";
             const role = String(roleRaw).toLowerCase().trim();
             const token = res.data.token;

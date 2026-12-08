@@ -208,7 +208,12 @@ function AdminDashboard() {
 
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) {
-      setPushEnabled(Notification.permission === "granted");
+      const pushPermissionGranted = Notification.permission === "granted";
+      setPushEnabled(pushPermissionGranted);
+      if (pushPermissionGranted && canCreateAdmin) {
+        subscribeToPush(buildApiUrl(""), localStorage.getItem("token") || "")
+          .catch((error) => console.error("Erreur synchronisation abonnement push admin:", error));
+      }
     }
 
     const handleStorage = (event) => {
@@ -231,7 +236,7 @@ function AdminDashboard() {
 
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
-  }, []);
+  }, [canCreateAdmin]);
 
   const activeConfig = useMemo(
     () => visiblePanels.find((panel) => panel.id === activePanel),
@@ -898,6 +903,10 @@ function AdminDashboard() {
     }
 
     if (activePanel === "users") {
+      const orderedUsers = [...users].sort(
+        (left, right) => Number(right.accountStatus === "pending") - Number(left.accountStatus === "pending")
+      );
+
       return (
         <div className="admin-simple-card admin-users-card">
           {usersError && (
@@ -912,7 +921,7 @@ function AdminDashboard() {
               {isSuperviseur && users.length === 0 && (
                 <p className="admin-empty-state">Aucun client trouvé.</p>
               )}
-              {users.map((user) => (
+              {orderedUsers.map((user) => (
                 <div key={user._id} className="admin-users-row">
                   {!isSuperviseur && editingUserId === user._id ? (
                     <div className="admin-users-editing">
@@ -955,7 +964,7 @@ function AdminDashboard() {
                     <div className="admin-users-info">
                       <strong>{user.username}</strong>
                       <span className={`admin-users-status admin-users-status-${user.accountStatus || "approved"}`}>
-                        {user.accountStatus || "approved"}
+                        {user.accountStatus === "pending" ? "En attente" : user.accountStatus || "approved"}
                       </span>
                     </div>
                   ) : (
@@ -964,7 +973,7 @@ function AdminDashboard() {
                       <span>{user.email}</span>
                       <span className="admin-users-role">{user.role}</span>
                       <span className={`admin-users-status admin-users-status-${user.accountStatus || 'approved'}`}>
-                        {user.accountStatus ? user.accountStatus : 'approved'}
+                        {user.accountStatus === "pending" ? "En attente" : user.accountStatus || "approved"}
                       </span>
                       <span className="admin-users-fiscal">
                         Matricule fiscale: {user.fiscalId || "-"}

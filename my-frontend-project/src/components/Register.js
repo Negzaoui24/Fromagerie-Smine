@@ -20,6 +20,7 @@ const Register = () => {
   const [locationMessage, setLocationMessage] = useState("");
 
   useEffect(() => {
+    localStorage.removeItem("token");
     const searchParams = new URLSearchParams(location.search);
     const target = searchParams.get("target");
     if (target === "commercial") {
@@ -65,12 +66,13 @@ const Register = () => {
     setMessage("");
 
     try {
-      const response = await api.post(
+      await api.post(
         buildApiUrl("/users/register"),
-        formData
+        formData,
+        { skipAuth: true }
       );
       setMessageType("success");
-      setMessage(response.data.msg);
+      setMessage("Votre demande est en attente de validation par l'administrateur.");
     } catch (error) {
       setMessageType("error");
       setMessage(error.response?.data?.msg || "Une erreur est survenue");

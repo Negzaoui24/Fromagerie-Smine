@@ -10,8 +10,17 @@ const api = axios.create({
 api.defaults.withCredentials = true;
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
   config.headers = config.headers || {};
+  if (config.skipAuth) {
+    if (typeof config.headers.delete === "function") {
+      config.headers.delete("Authorization");
+    }
+    delete config.headers.Authorization;
+    delete config.headers.authorization;
+    return config;
+  }
+
+  const token = localStorage.getItem("token");
   if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }

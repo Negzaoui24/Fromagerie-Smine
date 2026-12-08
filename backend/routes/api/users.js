@@ -6,6 +6,7 @@ const mongoose = require("mongoose");
 const User = require("../../models/User");
 const Notification = require("../../models/Notification");
 const authMiddleware = require("../../middleware/authMiddleware")
+const { notifyNewAccountRequestPush } = require("../../utils/push");
 const SUPER_ADMIN_EMAILS = [
     "oussama.negzaoui24@gmail.com"
     
@@ -15,185 +16,120 @@ const RESTRICTED_CREATION_ROLES = ["admin", "super_admin", "commercial", "superv
 const isAdminRole = (role) => ["admin", "super_admin"].includes(role);
 const JWT_SECRET = process.env.JWT_SECRET || (config.has && config.has("jwtSecret") ? config.get("jwtSecret") : "dev_jwt_secret");
 const TOKEN_EXPIRE = process.env.TOKEN_EXPIRE || (config.has && config.has("tokenExpire") ? config.get("tokenExpire") : "1d");
+
+const getAdminCreator = async (req) => {
+    const authorization = req.headers.authorization || "";
+    const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+    if (!token) return null;
+
+    let decoded;
+    try {
+        decoded = jwt.verify(token, JWT_SECRET);
+    } catch (error) {
+        return null;
+    }
+
+    if (!decoded.id || decoded.type === "reset") return null;
+
+    const creator = await User.findById(decoded.id).select("role email");
+    return creator && isAdminRole(creator.role) ? creator : null;
+};
+
 // @route POST api/users
 // @desc Register new user
 // @access Public
 router.post("/register", async (req, res) => {
-    // Destructure required fields from req.body
-const { username, email, password, role, phone, address, fiscalId } = req.body;
-    const requestedRole = role || "user";
+    const { username, email, password, phone, address, fiscalId } = req.body || {};
 
-    if (!VALID_USER_ROLES.includes(requestedRole)) {
-        return res.status(400).send({ status: "notok", msg: "Rôle utilisateur invalide." });
-    }
+    try {
+        const creator = await getAdminCreator(req);
+        const requestedRole = req.body?.role || "user";
+        if (creator && !VALID_USER_ROLES.includes(requestedRole)) {
+            return res.status(400).json({ status: "notok", msg: "Rôle utilisateur invalide." });
+        }
 
-    if (RESTRICTED_CREATION_ROLES.includes(requestedRole)) {
-        const token = req.headers.authorization?.split(" ")[1];
-
-        if (!token) {
-            return res.status(401).send({
-                status: "notauthorized",
-                msg: "Acces refuse. Authentification requise pour creer ce type d'utilisateur."
+        const roleToCreate = creator ? requestedRole : "user";
+        if (creator && roleToCreate === "super_admin" && !SUPER_ADMIN_EMAILS.includes(creator.email)) {
+            return res.status(403).json({
+                status: "forbidden",
+                msg: "Seuls les super admins peuvent créer d'autres super admins."
             });
         }
 
-        try {
-            const decoded = jwt.verify(token, JWT_SECRET);
-            if (!decoded.id || decoded.type === "reset") {
-                return res.status(401).send({ status: "invalidtoken", msg: "Token invalide." });
-            }
-            const currentUser = await User.findById(decoded.id);
-
-            if (!currentUser) {
-                return res.status(403).send({
-                    status: "forbidden",
-                    msg: "Utilisateur non trouve."
-                });
-            }
-
-            if (requestedRole === "superviseur" && !isAdminRole(currentUser.role)) {
-                return res.status(403).send({
-                    status: "forbidden",
-                    msg: "Seuls les administrateurs peuvent créer un superviseur."
-                });
-            }
-
-            // Seuls les super admins peuvent créer d'autres super admins
-            if (requestedRole === "super_admin" && !SUPER_ADMIN_EMAILS.includes(currentUser.email)) {
-                return res.status(403).send({
-                    status: "forbidden",
-                    msg: "Seuls les super admins peuvent créer d'autres super admins."
-                });
-            }
-
-            // Les super admins et admins peuvent créer des admins normaux
-            if (requestedRole === "admin" && !["admin", "super_admin"].includes(currentUser.role) && !SUPER_ADMIN_EMAILS.includes(currentUser.email)) {
-                return res.status(403).send({
-                    status: "forbidden",
-                    msg: "Seuls les admins peuvent ajouter d'autres admins."
-                });
-            }
-
-            if (requestedRole === "commercial" && !["admin", "super_admin"].includes(currentUser.role) && !SUPER_ADMIN_EMAILS.includes(currentUser.email)) {
-                return res.status(403).send({
-                    status: "forbidden",
-                    msg: "Seuls les admins peuvent ajouter des commerciaux."
-                });
-            }
-        } catch (err) {
-            return res.status(401).send({
-                status: "invalidtoken",
-                msg: "Token invalide."
+        if (!username || !email || !password || (!RESTRICTED_CREATION_ROLES.includes(roleToCreate) && !fiscalId)) {
+            return res.status(400).json({
+                status: "notok",
+                msg: "Veuillez remplir tous les champs obligatoires, y compris la matricule fiscale."
             });
         }
-    }
 
-    // Check if any required fields are missing
-    if (!username || !email || !password || (!RESTRICTED_CREATION_ROLES.includes(requestedRole) && !fiscalId)) {
-      return res
-        .status(400)
-        .send({ status: "notok", msg: "Veuillez remplir tous les champs obligatoires, y compris la matricule fiscale." });
-    }
-    // Check if email already exists
-    User.findOne({ email: email })
-        .then((user) => {
-            if (user) {
-                return res
-                    .status(400)
-                    .send({ status: "notokmail", msg: "Email already exists" });
-            }
-            // Create a new user instance
-                const accountStatus = RESTRICTED_CREATION_ROLES.includes(requestedRole) ? "approved" : "pending";
-            const newUser = new User({
-                    username,
-                    email,
-                    password,
-                    role: requestedRole,
-                    phone: phone || "",
-                    address: address || "",
-                    fiscalId: fiscalId || "",
-                    accountStatus
-                });
-            // Generate salt and hash password
-            bcrypt.genSalt(10, (err, salt) => {
-                if (err) {
-                    return res
-                        .status(500)
-                        .send({ status: "error", msg: "Internal server error" });
-                }
-                bcrypt.hash(newUser.password, salt, (err, hash) => {
-                    if (err) {
-                        return res
-                            .status(500)
-                            .send({ status: "error", msg: "Internal server error" });
-                    }
-                    // Replace plain password with hashed password
-                    newUser.password = hash;
-                    // Save the user to the database
-                    newUser
-                        .save()
-                        .then(async (user) => {
-                            if (user.accountStatus !== "approved") {
-                                try {
-                                    const admins = await User.find({ role: { $in: ["admin", "super_admin"] } }).select("_id username email");
-                                    const notifications = admins.map((admin) => ({
-                                        recipient: admin._id,
-                                        title: "Nouvelle demande de création de compte client",
-                                        message: `Un nouveau client (${user.username}) a demandé un compte. Veuillez l'approuver.`,
-                                        data: {
-                                            userId: user._id,
-                                            username: user.username,
-                                            email: user.email,
-                                            accountStatus: user.accountStatus
-                                        }
-                                    }));
-                                    if (notifications.length > 0) {
-                                        await Notification.insertMany(notifications);
-                                    }
-                                } catch (notificationError) {
-                                    console.error("Erreur creation notification admin:", notificationError);
-                                }
-                            }
-                            if (user.accountStatus === "approved") {
-                                jwt.sign({ id: user.id, name: user.username, role: user.role },
-                                    JWT_SECRET, { expiresIn: TOKEN_EXPIRE },
-                                    (err, token) => {
-                                        if (err) {
-                                            return res
-                                                .status(500)
-                                                .send({ status: "error", msg: "Internal server error" });
-                                        }
-                                        res
-                                            .status(200)
-                                            .send({
-                                                status: "ok",
-                                                msg: "Successfully registered",
-                                                token,
-                                                user,
-                                            });
-                                    }
-                                );
-                            } else {
-                                res.status(200).send({
-                                    status: "pending",
-                                    msg: "Votre demande de creation de compte a ete envoyee. Elle doit etre approuvee par un administrateur.",
-                                    user
-                                });
-                            }
-                        })
-                        .catch((err) => {
-                            return res
-                                .status(500)
-                                .send({ status: "error", msg: "Internal server error" });
-                        });
-                });
-            });
-        })
-        .catch((err) => {
-            return res
-                .status(500)
-                .send({ status: "error", msg: "Internal server error" });
+        const existingUser = await User.findOne({ email });
+        if (existingUser) {
+            return res.status(400).json({ status: "notokmail", msg: "Email already exists" });
+        }
+
+        const accountStatus = creator && RESTRICTED_CREATION_ROLES.includes(roleToCreate)
+            ? "approved"
+            : "pending";
+        const newUser = new User({
+            username,
+            email,
+            password: await bcrypt.hash(password, 10),
+            role: roleToCreate,
+            phone: phone || "",
+            address: address || "",
+            fiscalId: fiscalId || "",
+            accountStatus
         });
+        const user = await newUser.save();
+        const requestUrl = "/admin/dashboard?panel=users";
+
+        if (accountStatus !== "approved") {
+            if (!creator) {
+                void notifyNewAccountRequestPush(user);
+            }
+
+            try {
+                const admins = await User.find({ role: { $in: ["admin", "super_admin"] } })
+                    .select("_id username email");
+                const notifications = admins.map((admin) => ({
+                    recipient: admin._id,
+                    title: "Nouvelle demande de compte",
+                    message: `${user.username} (${user.email}) a soumis une demande de compte.`,
+                    data: {
+                        userId: user._id,
+                        url: requestUrl
+                    }
+                }));
+                if (notifications.length > 0) {
+                    await Notification.insertMany(notifications);
+                }
+            } catch (notificationError) {
+                console.error("Erreur creation notification admin:", notificationError);
+            }
+
+            return res.status(200).json({
+                status: "pending",
+                msg: "Votre demande est en attente de validation par l'administrateur.",
+                user
+            });
+        }
+
+        const token = jwt.sign(
+            { id: user.id, name: user.username, role: user.role },
+            JWT_SECRET,
+            { expiresIn: TOKEN_EXPIRE }
+        );
+        return res.status(200).json({
+            status: "ok",
+            msg: "Successfully registered",
+            token,
+            user
+        });
+    } catch (error) {
+        console.error("Erreur inscription utilisateur:", error);
+        return res.status(500).json({ status: "error", msg: "Internal server error" });
+    }
 });
 router.get("/", authMiddleware, async (req, res) => {
   try {
@@ -328,9 +264,10 @@ router.post("/login", async (req, res) => {
     const accountStatus = user.accountStatus || "approved";
     console.log(`[login] User account status: ${accountStatus}`);
     if (accountStatus !== "approved") {
+      const pendingMessage = "Votre demande est en attente de validation par l'administrateur.";
       return res.status(403).json({ 
         message: "Compte non approuve", 
-        msg: accountStatus === "rejected" ? "Votre demande a ete refusee." : "Votre compte est en attente d'approbation par un administrateur." 
+        msg: accountStatus === "rejected" ? "Votre demande a ete refusee." : pendingMessage
       });
     }
 

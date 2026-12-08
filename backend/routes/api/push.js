@@ -16,7 +16,7 @@ router.post("/subscribe", authMiddleware, async (req, res) => {
     if (!subscription || !subscription.endpoint) {
       return res.status(400).json({ status: "notok", msg: "Abonnement invalide." });
     }
-    await saveSubscription(subscription);
+    await saveSubscription(subscription, req.user.id);
     return res.status(200).json({ status: "ok", msg: "Abonnement push enregistré." });
   } catch (error) {
     console.error("[push] Erreur /subscribe:", error);

@@ -26,12 +26,13 @@ export async function subscribeToPush(apiUrl, token) {
     throw new Error("Clé publique VAPID introuvable.");
   }
 
-  const subscription = await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(publicKey)
-  });
+  const subscription = await registration.pushManager.getSubscription() ||
+    await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey)
+    });
 
-  await fetch(`${apiUrl}/push/subscribe`, {
+  const saveResponse = await fetch(`${apiUrl}/push/subscribe`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -39,4 +40,7 @@ export async function subscribeToPush(apiUrl, token) {
     },
     body: JSON.stringify(subscription)
   });
+  if (!saveResponse.ok) {
+    throw new Error("Impossible d'enregistrer l'abonnement aux notifications push.");
+  }
 }
