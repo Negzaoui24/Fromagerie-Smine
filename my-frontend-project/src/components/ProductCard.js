@@ -2,6 +2,19 @@ import React from "react";
 import { resolveMediaUrl } from "../config/media";
 import "./ProductCard.css";
 
+export const formatTnd = (price) => {
+  const numericPrice = Number(price);
+  return price !== null &&
+    price !== undefined &&
+    price !== "" &&
+    Number.isFinite(numericPrice)
+    ? numericPrice.toLocaleString("fr-TN", {
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3
+    })
+    : price;
+};
+
 const ProductCard = ({
   product,
   showPrice = true,
@@ -26,10 +39,7 @@ const ProductCard = ({
       promotion.active !== false) ||
     (Number(product.prixPromotion) > 0 &&
       Number(product.prixPromotion) < Number(product.prixVente));
-  const formattedPrice =
-    typeof price === "number"
-      ? price.toLocaleString("fr-TN", { maximumFractionDigits: 2 })
-      : price;
+  const formattedPrice = formatTnd(price);
 
   return (
     <article className="product-card">

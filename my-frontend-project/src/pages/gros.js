@@ -4,7 +4,7 @@ import api from "../api";
 import useClientHeroMedia from "../hooks/useClientHeroMedia";
 import ProductSearchBar from "../components/ProductSearchBar";
 import CategoryBar from "../components/CategoryBar";
-import ProductCard from "../components/ProductCard";
+import ProductCard, { formatTnd } from "../components/ProductCard";
 import normalizeProductSearchText from "../utils/normalizeProductSearchText";
 import "./gros.css";
 
@@ -604,10 +604,10 @@ function GrosPage() {
                     <div className="commercial-cart-item-content">
                       <strong>{item.name}</strong>
                       <p>
-                        {item.quantity} × {item.price.toFixed(2)} DT / {item.unit}
+                        {item.quantity} × {formatTnd(item.price)} <sup>TND</sup> / {item.unit}
                       </p>
                       <p className="commercial-cart-item-total">
-                        Sous-total : {itemTotal.toFixed(2)} DT
+                        Sous-total : {formatTnd(itemTotal)} <sup>TND</sup>
                       </p>
                     </div>
                     <div className="commercial-cart-item-actions">
@@ -641,7 +641,7 @@ function GrosPage() {
           <aside className="commercial-cart-sidebar">
             <div className="commercial-cart-summary">
               <p>{cartSummary.quantity} article(s) dans le panier</p>
-              <strong>{cartSummary.total.toFixed(2)} DT</strong>
+              <strong>{formatTnd(cartSummary.total)} <sup>TND</sup></strong>
             </div>
 
             <button
@@ -796,7 +796,7 @@ function GrosPage() {
                           {order.customerEmail} · {order.customerPhone}
                         </p>
                         <p className="commercial-order-detail">
-                          {order.customerLocation ? `${order.customerLocation} · ` : ""}{orderCount} article(s) · {orderTotal.toFixed(2)} DT
+                          {order.customerLocation ? `${order.customerLocation} · ` : ""}{orderCount} article(s) · {formatTnd(orderTotal)} <sup>TND</sup>
                         </p>
                         <p className="commercial-order-detail">
                           Commandée le {new Date(order.createdAt).toLocaleDateString("fr-FR", {
@@ -818,7 +818,7 @@ function GrosPage() {
                           <ul className="commercial-order-items">
                             {order.items.map((item) => (
                               <li key={`${order._id}-${item.productId}`}>
-                                {item.quantity}× {item.name} ({item.price} DT/{item.unit})
+                                {item.quantity}× {formatTnd(item.price)} <sup>TND</sup> / {item.unit}
                               </li>
                             ))}
                           </ul>

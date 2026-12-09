@@ -27,8 +27,9 @@
   flex: 0 0 auto;
   height: 160px;
   overflow: hidden;
+  padding: 6px;
   border-radius: 14px;
-  background: linear-gradient(135deg, #f7e7ce, #edd4a6);
+  background: #fff;
 }
 
 .product-card__image img,
@@ -40,9 +41,7 @@
 }
 
 .product-card__placeholder {
-  background:
-    radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.9), transparent 30%),
-    linear-gradient(135deg, #f7e7ce, #edd4a6);
+  background: #fff;
 }
 
 .product-card__promotion {
