@@ -497,37 +497,6 @@ body {
   color: #5c4633;
 }
 
-.products-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.5rem;
-  margin-top: 2rem;
-}
-
-.product-card {
-  background: #fff;
-  border-radius: 28px;
-  padding: 1.4rem;
-  box-shadow: 0 18px 36px rgba(92, 58, 30, 0.09);
-}
-
-.product-card-clickable {
-  cursor: pointer;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
-}
-
-.product-card-clickable:hover,
-.product-card-clickable:focus-visible {
-  transform: translateY(-6px);
-  box-shadow: 0 24px 44px rgba(92, 58, 30, 0.14);
-  outline: none;
-}
-
-.product-card-selected {
-  border: 2px solid #d4a373;
-  box-shadow: 0 24px 44px rgba(92, 58, 30, 0.16);
-}
-
 .card-title {
   color: #8b5e34;
   font-family: "Playfair Display", serif;
@@ -585,30 +554,6 @@ body {
 .catalog-section {
   max-width: 1180px;
   margin: 0 auto;
-}
-
-.catalog-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin: 1.5rem 0 2rem;
-}
-
-.filter-chip {
-  border: 1px solid rgba(139, 94, 52, 0.18);
-  border-radius: 999px;
-  background: #fff;
-  color: #5d4837;
-  padding: 0.75rem 1rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.25s ease;
-}
-
-.filter-chip:hover,
-.filter-chip-active {
-  background: #8b5e34;
-  color: #fff;
 }
 
 .empty-state {
@@ -806,20 +751,12 @@ footer {
     font-size: 2rem;
   }
 
-  .catalog-toolbar {
-    margin: 1.2rem 0 1.5rem;
-  }
-
   .contact-grid {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 900px) {
-  .products-grid {
-    grid-template-columns: 1fr;
-  }
-
   .contact-grid {
     grid-template-columns: 1fr;
   }
@@ -933,15 +870,6 @@ footer {
     font-size: 1rem;
   }
 
-  .products-grid {
-    grid-template-columns: 1fr;
-    gap: 1rem;
-  }
-
-  .product-card {
-    padding: 1rem;
-  }
-
   .card-title {
     font-size: 1.3rem;
   }
@@ -1014,5 +942,28 @@ footer {
 
   footer {
     padding: 1rem 1rem 1.5rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .catalog-section {
+    padding: 2px 10px 6px;
+  }
+
+  .catalog-section .section-heading {
+    margin-bottom: 2px;
+  }
+
+  .catalog-section .section-kicker {
+    display: none;
+  }
+
+  .catalog-section .section-heading h2 {
+    font-size: 1.05rem;
+    line-height: 1.15;
+  }
+
+  .catalog-section .product-search-bar {
+    margin-bottom: 2px;
   }
 }

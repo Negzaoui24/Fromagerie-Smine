@@ -1,13 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import api from "../api";
-import { resolveMediaUrl } from "../config/media";
 import useClientHeroMedia from "../hooks/useClientHeroMedia";
 import ProductSearchBar from "../components/ProductSearchBar";
+import CategoryBar from "../components/CategoryBar";
+import ProductCard from "../components/ProductCard";
 import normalizeProductSearchText from "../utils/normalizeProductSearchText";
 import "./Home.css";
-
-const categoryAccents = ["gold", "cream", "copper"];
 
 function Home() {
   const location = useLocation();
@@ -159,79 +158,23 @@ function Home() {
 
      
 
-      <section className="content-section products-section">
-        <div className="section-heading">
-          <span className="section-kicker">Categories</span>
-          <h2>Explorez nos gammes</h2>
-        </div>
-
-        <div className="products-grid">
-          {categories.map((category, index) => (
-            <article
-              className={`product-card product-card-clickable${
-                selectedCategoryId === category._id ? " product-card-selected" : ""
-              }`}
-              key={category._id}
-              onClick={() => handleCategoryClick(category._id)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  handleCategoryClick(category._id);
-                }
-              }}
-            >
-              {category.image ? (
-                <img
-                  className="card-img-top card-category-image"
-                  src={resolveMediaUrl(category.image)}
-                  alt={category.nom}
-                />
-              ) : (
-                <div
-                  className={`card-img-top card-visual-${
-                    categoryAccents[index % categoryAccents.length]
-                  }`}
-                  aria-hidden="true"
-                />
-              )}
-              <h3 className="card-title">{category.nom}</h3>
-              <p className="card-text">
-                {category.description || "Cliquez pour afficher les produits de cette categorie."}
-              </p>
-            </article>
-          ))}
-        </div>
-      </section>
-
       <section ref={productsSectionRef} className="content-section catalog-section">
         <div className="section-heading">
           <span className="section-kicker">Produits</span>
           <h2>{selectedCategory ? `Selection - ${selectedCategory.nom}` : "Notre catalogue"}</h2>
         </div>
 
-        <div className="catalog-toolbar">
-          <button
-            className={`filter-chip${selectedCategoryId ? "" : " filter-chip-active"}`}
-            type="button"
-            onClick={() => setSelectedCategoryId("")}
-          >
-            Tous
-          </button>
-          {categories.map((category) => (
-            <button
-              key={category._id}
-              className={`filter-chip${
-                selectedCategoryId === category._id ? " filter-chip-active" : ""
-              }`}
-              type="button"
-              onClick={() => setSelectedCategoryId(category._id)}
-            >
-              {category.nom}
-            </button>
-          ))}
-        </div>
+        <CategoryBar
+          categories={categories}
+          selectedCategoryId={selectedCategoryId}
+          onCategorySelect={(categoryId) => {
+            if (categoryId) {
+              handleCategoryClick(categoryId);
+            } else {
+              setSelectedCategoryId("");
+            }
+          }}
+        />
 
         <ProductSearchBar value={productSearch} onChange={setProductSearch} />
 
@@ -240,22 +183,13 @@ function Home() {
         ) : filteredProducts.length === 0 ? (
           <p className="empty-state">Aucun produit trouvé.</p>
         ) : (
-          <div className="products-grid">
+          <div className="product-grid">
             {filteredProducts.map((product) => (
-              <article className="product-card" key={product._id}>
-                {product.images?.[0] ? (
-                  <img
-                    className="card-img-top card-category-image"
-                    src={resolveMediaUrl(product.images[0])}
-                    alt={product.name}
-                  />
-                ) : (
-                  <div className="card-img-top card-visual-cream" aria-hidden="true" />
-                )}
-                <h3 className="card-title">{product.name}</h3>
-                {showPriceHome && <p className="card-text">Prix: {product.prixVente} DT</p>}
-                {product.description && <p className="card-text">{product.description}</p>}
-              </article>
+              <ProductCard
+                key={product._id}
+                product={product}
+                showPrice={showPriceHome}
+              />
             ))}
           </div>
         )}

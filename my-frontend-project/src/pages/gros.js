@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../api";
-import { resolveMediaUrl } from "../config/media";
 import useClientHeroMedia from "../hooks/useClientHeroMedia";
 import ProductSearchBar from "../components/ProductSearchBar";
+import CategoryBar from "../components/CategoryBar";
+import ProductCard from "../components/ProductCard";
 import normalizeProductSearchText from "../utils/normalizeProductSearchText";
 import "./gros.css";
-
-const categoryAccents = ["gold", "cream", "copper"];
 
 function GrosPage() {
   const navigate = useNavigate();
@@ -326,8 +325,13 @@ function GrosPage() {
       const currentScrollY = window.scrollY;
       const scrollingDown = currentScrollY > lastScrollY;
       const pastThreshold = currentScrollY > 120;
+      const productsSection = document.getElementById("products");
+      const productsVisible =
+        productsSection &&
+        productsSection.getBoundingClientRect().top < window.innerHeight &&
+        productsSection.getBoundingClientRect().bottom > 0;
 
-      setShowQuickBar(scrollingDown && pastThreshold);
+      setShowQuickBar(scrollingDown && pastThreshold && !productsVisible);
       lastScrollY = currentScrollY;
     };
 
@@ -451,9 +455,6 @@ function GrosPage() {
     (subCat) => subCat._id === selectedSubCat
   );
 
-  const getBulkCountForCategory = (categoryId) =>
-    wholesaleProducts.filter((product) => product.categorie?._id === categoryId).length;
-
   return (
     <main className="commercial-page">
       <div className={`commercial-quick-bar ${showQuickBar ? "is-visible" : ""}`}>
@@ -523,88 +524,6 @@ function GrosPage() {
         </div>
       </section>
 
-      <section className="commercial-section">
-        <div className="commercial-section-head">
-          <p className="commercial-section-kicker">Nos catégories</p>
-          <h2>Choisissez la famille de produits qui vous intéresse</h2>
-          
-        </div>
-
-        <div className="commercial-filter-bar">
-          <button
-            type="button"
-            className={`commercial-filter-pill${selectedCat ? "" : " is-active"}`}
-            onClick={() => {
-              setSelectedCat("");
-              setSelectedSubCat("");
-            }}
-          >
-            Toutes
-          </button>
-          {wholesaleCategories.map((category) => (
-            <button
-              key={category._id}
-              type="button"
-              className={`commercial-filter-pill${selectedCat === category._id ? " is-active" : ""}`}
-              onClick={() => {
-                setSelectedCat(category._id);
-                setSelectedSubCat("");
-                scrollToSection("products");
-              }}
-            >
-              {category.nom}
-            </button>
-          ))}
-        </div>
-
-        <div className="commercial-category-grid">
-          {wholesaleCategories.map((category, index) => {
-            const bulkCount = getBulkCountForCategory(category._id);
-            const hasBulk = bulkCount > 0;
-            return (
-              <article
-                key={category._id}
-                className={`commercial-category-card${selectedCat === category._id ? " is-selected" : ""}`}
-                onClick={() => {
-                  setSelectedCat(category._id);
-                  setSelectedSubCat("");
-                  scrollToSection("products");
-                }}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setSelectedCat(category._id);
-                    setSelectedSubCat("");
-                    scrollToSection("products");
-                  }
-                }}
-              >
-                {category.image ? (
-                  <img
-                    className="commercial-category-image"
-                    src={resolveMediaUrl(category.image)}
-                    alt={category.nom}
-                  />
-                ) : (
-                  <div
-                    className={`commercial-category-image commercial-category-placeholder commercial-card-${categoryAccents[index % categoryAccents.length]}`}
-                    aria-hidden="true"
-                  />
-                )}
-
-                <div className="commercial-category-body">
-                  <h3>{category.nom}</h3>
-                  <p>{category.description || "Sélection disponible en gros."}</p>
-                  {hasBulk && <span className="commercial-category-badge">{bulkCount} articles</span>}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
       <section id="products" className="commercial-section commercial-products-section">
         <div className="commercial-section-head">
           <p className="commercial-section-kicker">Articles en gros</p>
@@ -615,27 +534,20 @@ function GrosPage() {
           </h2>
           
         </div>
-        {selectedCat && subcategoriesForSelectedCategory.length > 0 && (
-          <div className="commercial-filter-bar commercial-subcategory-bar">
-            <button
-              type="button"
-              className={`commercial-filter-pill${selectedSubCat ? "" : " is-active"}`}
-              onClick={() => setSelectedSubCat("")}
-            >
-              Toutes les sous-familles
-            </button>
-            {subcategoriesForSelectedCategory.map((subCat) => (
-              <button
-                key={subCat._id}
-                type="button"
-                className={`commercial-filter-pill${selectedSubCat === subCat._id ? " is-active" : ""}`}
-                onClick={() => setSelectedSubCat(subCat._id)}
-              >
-                {subCat.nom}
-              </button>
-            ))}
-          </div>
-        )}
+        <CategoryBar
+          categories={wholesaleCategories}
+          selectedCategoryId={selectedCat}
+          onCategorySelect={(categoryId) => {
+            setSelectedCat(categoryId);
+            setSelectedSubCat("");
+            if (categoryId) {
+              scrollToSection("products");
+            }
+          }}
+          subcategories={selectedCat ? subcategoriesForSelectedCategory : []}
+          selectedSubcategoryId={selectedSubCat}
+          onSubcategorySelect={setSelectedSubCat}
+        />
 
         <ProductSearchBar value={productSearch} onChange={setProductSearch} />
 
@@ -650,78 +562,19 @@ function GrosPage() {
               : "Aucun produit en gros disponible pour ce filtre. Essayez une autre catégorie."}
           </div>
         ) : (
-          <div className="commercial-product-grid">
+          <div className="commercial-product-grid product-grid">
             {filteredProducts.map((product) => (
-              <article key={product._id} className="commercial-product-card">
-                {product.images?.[0] ? (
-                  <img
-                    className="commercial-product-image"
-                    src={resolveMediaUrl(product.images[0])}
-                    alt={product.name}
-                  />
-                ) : (
-                  <div className="commercial-product-image commercial-category-placeholder commercial-card-gold" aria-hidden="true" />
-                )}
-
-                <div className="commercial-product-body">
-                  <div className="commercial-product-meta">
-                    <h3>{product.name}</h3>
-                    <span>{product.quantite} {product.uniteGros || product.unite}</span>
-                  </div>
-                    {showPriceGros && (
-                      <p className="commercial-product-price">
-                        {product.prixVenteGros
-                          ? `${product.prixVenteGros} DT / ${product.uniteGros || product.unite}`
-                          : "Prix à définir"}
-                      </p>
-                    )}
-                    {product.description && (
-                      <p className="commercial-product-description">{product.description}</p>
-                    )}
-                  <div className="commercial-product-add-area">
-                    {(() => {
-                      const inCart = cartItems.find((it) => it.productId === product._id);
-                      if (!inCart) {
-                        return (
-                          <button
-                            type="button"
-                            className="commercial-btn commercial-btn-secondary"
-                            onClick={() => addToCart(product)}
-                          >
-                            Ajouter au panier
-                          </button>
-                        );
-                      }
-
-                      return (
-                        <div className="commercial-product-add-controls">
-                          <button
-                            type="button"
-                            className="commercial-btn commercial-btn-active"
-                            disabled
-                          >
-                            Dans le panier
-                          </button>
-
-                          <div className="commercial-quantity-control" style={{ marginLeft: 12 }}>
-                            <button type="button" onClick={() => updateCartQuantity(product._id, -1)} aria-label="Réduire quantité">-</button>
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              className="commercial-quantity-input"
-                              value={inCart.quantity}
-                              onChange={(e) => setCartQuantity(product._id, e.target.value)}
-                              aria-label={`Quantité pour ${product.name}`}
-                            />
-                            <button type="button" onClick={() => updateCartQuantity(product._id, 1)} aria-label="Augmenter quantité">+</button>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
-              </article>
+              <ProductCard
+                key={product._id}
+                product={product}
+                showPrice={showPriceGros}
+                wholesale
+                quantity={cartItems.find((item) => item.productId === product._id)?.quantity || 0}
+                onAdd={() => addToCart(product)}
+                onIncrease={() => updateCartQuantity(product._id, 1)}
+                onDecrease={() => updateCartQuantity(product._id, -1)}
+                onSetQuantity={(value) => setCartQuantity(product._id, value)}
+              />
             ))}
           </div>
         )}

@@ -54,7 +54,14 @@
 @media (max-width: 600px) {
   .product-search-bar {
     width: 100%;
-    min-height: 46px;
-    margin-bottom: 1rem;
+    min-height: 40px;
+    margin-bottom: 8px;
+    padding: 0.2rem 0.35rem 0.2rem 0.75rem;
+  }
+
+  .product-search-bar button {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
   }
 }
