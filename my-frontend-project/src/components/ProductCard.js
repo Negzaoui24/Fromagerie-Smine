@@ -42,7 +42,7 @@ const ProductCard = ({
   const formattedPrice = formatTnd(price);
 
   return (
-    <article className="product-card">
+    <article className={`product-card${showPrice ? "" : " product-card--sans-prix"}`}>
       <div className="product-card__image">
         {image ? (
           <img src={resolveMediaUrl(image)} alt={product.name} loading="lazy" />
@@ -57,55 +57,57 @@ const ProductCard = ({
         {product.description && (
           <p className="product-card__description">{product.description}</p>
         )}
-        <div className="product-card__footer">
-          {showPrice && (
-            <p className="product-card__price">
-              {price == null ? (
-                "Prix à définir"
-              ) : (
-                <>
-                  {formattedPrice} <sup>TND</sup>
-                  {unit && <span className="product-card__unit"> / {unit}</span>}
-                </>
-              )}
-            </p>
-          )}
+        {(showPrice || onAdd) && (
+          <div className="product-card__footer">
+            {showPrice && (
+              <p className="product-card__price">
+                {price == null ? (
+                  "Prix à définir"
+                ) : (
+                  <>
+                    {formattedPrice} <sup>TND</sup>
+                    {unit && <span className="product-card__unit"> / {unit}</span>}
+                  </>
+                )}
+              </p>
+            )}
 
-          {onAdd && (
-            quantity > 0 ? (
-              <div className="product-card__quantity">
-                <button type="button" onClick={onDecrease} aria-label={`Réduire la quantité de ${product.name}`}>
-                  −
-                </button>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={quantity}
-                  onChange={(event) => onSetQuantity(event.target.value)}
-                  aria-label={`Quantité pour ${product.name}`}
-                />
-                <button
-                  type="button"
-                  className="product-card__add"
-                  onClick={onIncrease}
-                  aria-label={`Ajouter ${product.name}`}
-                >
-                  +
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="product-card__add"
-                onClick={onAdd}
-                aria-label={`Ajouter ${product.name} au panier`}
-              >
-                +
-              </button>
-            )
-          )}
-        </div>
+            {onAdd && (
+              quantity > 0 ? (
+                <div className="product-card__quantity">
+                  <button type="button" onClick={onDecrease} aria-label={`Réduire la quantité de ${product.name}`}>
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={quantity}
+                    onChange={(event) => onSetQuantity(event.target.value)}
+                    aria-label={`Quantité pour ${product.name}`}
+                  />
+                  <button
+                    type="button"
+                    className="product-card__add"
+                    onClick={onIncrease}
+                    aria-label={`Ajouter ${product.name}`}
+                  >
+                    +
+                  </button>
+                </div>
+              ) : (
+                  <button
+                    type="button"
+                    className="product-card__add"
+                    onClick={onAdd}
+                    aria-label={`Ajouter ${product.name} au panier`}
+                  >
+                    +
+                  </button>
+              )
+            )}
+          </div>
+        )}
       </div>
     </article>
   );
