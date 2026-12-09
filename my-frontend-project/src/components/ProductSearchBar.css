@@ -3,64 +3,65 @@
   align-items: center;
   width: 100%;
   min-height: 48px;
-  margin: 0 0 var(--espace-4);
-  padding: 0 var(--espace-2) 0 var(--espace-4);
-  border: 1px solid var(--bordure);
-  border-radius: var(--rayon-rond);
-  background: var(--blanc);
-}
-
-.product-search-icon {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
-  margin-right: var(--espace-2);
-  fill: none;
-  stroke: var(--encre-douce);
-  stroke-linecap: round;
-  stroke-width: 1.8;
+  margin: 0 0 1.25rem;
+  padding: 0.3rem 0.45rem 0.3rem 1rem;
+  border: 1px solid rgba(139, 94, 52, 0.2);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(92, 58, 30, 0.06);
 }
 
 .product-search-bar:focus-within {
-  border-color: var(--rouge);
+  border-color: #b9824b;
+  box-shadow: 0 0 0 3px rgba(185, 130, 75, 0.14);
 }
 
 .product-search-bar input {
   flex: 1;
   min-width: 0;
   border: 0;
+  outline: 0;
   background: transparent;
-  color: var(--encre);
+  color: #3c2f2f;
   font: inherit;
 }
 
 .product-search-bar input::placeholder {
-  color: var(--encre-douce);
+  color: #8a7969;
   opacity: 1;
 }
 
 .product-search-bar button {
   display: grid;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: transparent;
-  color: var(--encre-douce);
+  background: #f7efe7;
+  color: #6b4a2d;
   font-size: 1.35rem;
   line-height: 1;
   cursor: pointer;
 }
 
 .product-search-bar button:disabled {
-  opacity: 0.45;
+  opacity: 0.5;
   cursor: default;
 }
 
 @media (max-width: 600px) {
   .product-search-bar {
-    margin-bottom: var(--espace-2);
+    width: 100%;
+    min-height: 40px;
+    margin-bottom: 8px;
+    padding: 0.2rem 0.35rem 0.2rem 0.75rem;
+  }
+
+  .product-search-bar button {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
   }
 }

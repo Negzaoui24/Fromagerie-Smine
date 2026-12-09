@@ -5,7 +5,6 @@ import useClientHeroMedia from "../hooks/useClientHeroMedia";
 import ProductSearchBar from "../components/ProductSearchBar";
 import CategoryBar from "../components/CategoryBar";
 import ProductCard from "../components/ProductCard";
-import formatProductName from "../utils/formatProductName";
 import normalizeProductSearchText from "../utils/normalizeProductSearchText";
 import "./gros.css";
 
@@ -92,12 +91,7 @@ function GrosPage() {
   const scrollToSection = useCallback((sectionId) => {
     const target = document.getElementById(sectionId);
     if (target) {
-      target.scrollIntoView({
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
-        block: "start"
-      });
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
     window.location.hash = sectionId;
@@ -206,7 +200,7 @@ function GrosPage() {
     });
 
     setCartMessageType("success");
-    setCartMessage(`${formatProductName(product.name)} ajouté au panier.`);
+    setCartMessage(`${product.name} ajouté au panier.`);
   };
 
   const updateCartQuantity = (productId, delta) => {
@@ -456,6 +450,11 @@ function GrosPage() {
     [categories, wholesaleProducts]
   );
 
+  const selectedCategory = wholesaleCategories.find((category) => category._id === selectedCat);
+  const selectedSubCategory = subcategoriesForSelectedCategory.find(
+    (subCat) => subCat._id === selectedSubCat
+  );
+
   return (
     <main className="commercial-page">
       <div className={`commercial-quick-bar ${showQuickBar ? "is-visible" : ""}`}>
@@ -527,7 +526,13 @@ function GrosPage() {
 
       <section id="products" className="commercial-section commercial-products-section">
         <div className="commercial-section-head">
-          <h2>Notre catalogue</h2>
+          <p className="commercial-section-kicker">Articles en gros</p>
+          <h2>
+            {selectedCategory
+              ? `Produits - ${selectedCategory.nom}${selectedSubCategory ? ` / ${selectedSubCategory.nom}` : ""}`
+              : "Tous les articles en gros"}
+          </h2>
+          
         </div>
         <CategoryBar
           categories={wholesaleCategories}
@@ -597,7 +602,7 @@ function GrosPage() {
                 return (
                   <article key={item.productId} className="commercial-cart-item">
                     <div className="commercial-cart-item-content">
-                      <strong>{formatProductName(item.name)}</strong>
+                      <strong>{item.name}</strong>
                       <p>
                         {item.quantity} × {item.price.toFixed(2)} DT / {item.unit}
                       </p>
@@ -606,7 +611,7 @@ function GrosPage() {
                       </p>
                     </div>
                     <div className="commercial-cart-item-actions">
-                      <button type="button" onClick={() => updateCartQuantity(item.productId, -1)} aria-label={`Réduire ${formatProductName(item.name)}`}>
+                              <button type="button" onClick={() => updateCartQuantity(item.productId, -1)} aria-label={`Réduire ${item.name}`}>
                         -
                       </button>
                       <div className="commercial-quantity-control">
@@ -617,10 +622,10 @@ function GrosPage() {
                           className="commercial-quantity-input"
                           value={item.quantity}
                           onChange={(event) => setCartQuantity(item.productId, event.target.value)}
-                          aria-label={`Quantité pour ${formatProductName(item.name)}`}
+                          aria-label={`Quantité pour ${item.name}`}
                         />
                       </div>
-                      <button type="button" onClick={() => updateCartQuantity(item.productId, 1)} aria-label={`Augmenter ${formatProductName(item.name)}`}>
+                      <button type="button" onClick={() => updateCartQuantity(item.productId, 1)} aria-label={`Augmenter ${item.name}`}>
                         +
                       </button>
                       <button type="button" className="commercial-cart-remove" onClick={() => removeCartItem(item.productId)}>
@@ -813,7 +818,7 @@ function GrosPage() {
                           <ul className="commercial-order-items">
                             {order.items.map((item) => (
                               <li key={`${order._id}-${item.productId}`}>
-                                {item.quantity}× {formatProductName(item.name)} ({item.price} DT/{item.unit})
+                                {item.quantity}× {item.name} ({item.price} DT/{item.unit})
                               </li>
                             ))}
                           </ul>

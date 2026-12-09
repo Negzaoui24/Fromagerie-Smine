@@ -1,3 +1,5 @@
+@import url("https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=Playfair+Display:wght@600;700;800&display=swap");
+
 .client-dashboard-page {
   min-height: 100vh;
   background-color: #fffaf5;
@@ -54,7 +56,7 @@
 .client-product-meta h3,
 .client-modal h3 {
   margin: 0;
-  font-family: var(--police-titres);
+  font-family: "Playfair Display", serif;
 }
 
 .client-hero-content h1 {

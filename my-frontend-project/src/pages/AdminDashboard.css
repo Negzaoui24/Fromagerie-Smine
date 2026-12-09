@@ -1,3 +1,5 @@
+@import url("https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=Playfair+Display:wght@600;700;800&display=swap");
+
 .admin-dashboard-page {
   min-height: 100vh;
   background:
@@ -36,7 +38,7 @@
 .admin-simple-hero-content h1,
 .admin-content-header h2 {
   margin: 0;
-  font-family: var(--police-titres);
+  font-family: "Playfair Display", serif;
 }
 
 .admin-simple-hero-content h1 {

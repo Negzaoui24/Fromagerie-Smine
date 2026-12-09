@@ -97,12 +97,7 @@ function Home() {
   useEffect(() => {
     if (location.hash === "#contact") {
       window.requestAnimationFrame(() => {
-        contactSectionRef.current?.scrollIntoView({
-          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "auto"
-            : "smooth",
-          block: "start"
-        });
+        contactSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }
   }, [location.hash]);
@@ -110,15 +105,11 @@ function Home() {
   const handleCategoryClick = (categoryId) => {
     setSelectedCategoryId(categoryId);
     window.requestAnimationFrame(() => {
-      productsSectionRef.current?.scrollIntoView({
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
-        block: "start"
-      });
+      productsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   };
 
+  const selectedCategory = categories.find((category) => category._id === selectedCategoryId);
   const normalizedSearch = normalizeProductSearchText(productSearch.trim());
   const filteredProducts = products.filter((product) => {
     if (selectedCategoryId && product.categorie?._id !== selectedCategoryId) {
@@ -157,12 +148,7 @@ function Home() {
             type="button"
             onClick={() => {
               setSelectedCategoryId("");
-              productsSectionRef.current?.scrollIntoView({
-                behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-                  ? "auto"
-                  : "smooth",
-                block: "start"
-              });
+              productsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
           >
             Decouvrir notre catalogue
@@ -174,7 +160,8 @@ function Home() {
 
       <section ref={productsSectionRef} className="content-section catalog-section">
         <div className="section-heading">
-          <h2>Notre catalogue</h2>
+          <span className="section-kicker">Produits</span>
+          <h2>{selectedCategory ? `Selection - ${selectedCategory.nom}` : "Notre catalogue"}</h2>
         </div>
 
         <CategoryBar

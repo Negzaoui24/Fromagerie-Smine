@@ -1,4 +1,4 @@
-const CACHE_NAME = "fromagerie-smine-cache-v3";
+const CACHE_NAME = "fromagerie-smine-cache-v2";
 const API_CACHE = "fromagerie-smine-api-cache-v1";
 const PRECACHE_URLS = [
   "/",

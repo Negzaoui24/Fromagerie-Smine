@@ -2,10 +2,11 @@ html,
 body {
   margin: 0;
   padding: 0;
-  min-width: 320px;
-  background: var(--blanc);
-  color: var(--encre);
-  font-family: var(--police-texte);
+  max-width: 100%;
+  overflow-x: hidden;
+  font-family: "Segoe UI", "Trebuchet MS", "Helvetica Neue", sans-serif;
+  background: #f7f1e8;
+  color: #24160b;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -19,35 +20,7 @@ body {
   width: 100%;
 }
 
-button,
-input,
-textarea,
-select {
-  font: inherit;
-}
-
-:focus-visible {
-  outline: 2px solid var(--rouge);
-  outline-offset: 2px;
-}
-
 code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-
-  .product-card__add:active,
-  .product-card__quantity button:active {
-    transform: none;
-  }
 }
