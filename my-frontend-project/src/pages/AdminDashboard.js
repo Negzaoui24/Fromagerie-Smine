@@ -161,10 +161,13 @@ function AdminDashboard() {
     if (panelParam === "orders" && canViewOrders) {
       setActivePanel("orders");
     }
+    if (panelParam === "users" && canViewUsers) {
+      setActivePanel("users");
+    }
     if (orderIdParam) {
       setHighlightOrderId(orderIdParam);
     }
-  }, [searchParams, canViewOrders]);
+  }, [searchParams, canViewOrders, canViewUsers]);
 
   useEffect(() => {
     if (!canCreateAdmin) {

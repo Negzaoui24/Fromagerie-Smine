@@ -11,7 +11,8 @@ api.defaults.withCredentials = true;
 
 api.interceptors.request.use((config) => {
   config.headers = config.headers || {};
-  if (config.skipAuth) {
+  const isPublicAuthRequest = /\/users\/(?:register|login)\/?(?:[?#].*)?$/.test(config.url || "");
+  if (config.skipAuth || isPublicAuthRequest) {
     if (typeof config.headers.delete === "function") {
       config.headers.delete("Authorization");
     }

@@ -85,9 +85,9 @@ router.post("/register", async (req, res) => {
         const requestUrl = "/admin/dashboard?panel=users";
 
         if (accountStatus !== "approved") {
-            if (!creator) {
-                void notifyNewAccountRequestPush(user);
-            }
+            void notifyNewAccountRequestPush(user).catch((notificationError) => {
+                console.error("Erreur notification push demande de compte:", notificationError);
+            });
 
             try {
                 const admins = await User.find({ role: { $in: ["admin", "super_admin"] } })
