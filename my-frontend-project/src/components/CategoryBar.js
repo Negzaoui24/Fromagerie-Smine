@@ -14,14 +14,13 @@ const CategoryBar = ({
   const selectedSubcategoryRef = useRef(null);
   const previousCategoryId = useRef(selectedCategoryId);
   const previousSubcategoryId = useRef(selectedSubcategoryId);
-  const hasCategoryImages = categories.some(
-    (category) => category.image || (typeof category.icon === "string" && category.icon)
-  );
 
   useEffect(() => {
     if (previousCategoryId.current !== selectedCategoryId) {
       selectedCategoryRef.current?.scrollIntoView({
-        behavior: "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
         block: "nearest",
         inline: "nearest"
       });
@@ -32,7 +31,9 @@ const CategoryBar = ({
   useEffect(() => {
     if (previousSubcategoryId.current !== selectedSubcategoryId) {
       selectedSubcategoryRef.current?.scrollIntoView({
-        behavior: "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
         block: "nearest",
         inline: "nearest"
       });
@@ -42,34 +43,37 @@ const CategoryBar = ({
 
   const renderCategoryChoice = (category) => {
     const categoryId = category?._id || "";
+    const isAll = !category;
     const isSelected = selectedCategoryId === categoryId;
     const label = category?.nom || category?.name || "Toutes";
     const image = category?.image;
     const icon = typeof category?.icon === "string" ? category.icon : "";
+    const initial = Array.from(label)[0]?.toLocaleUpperCase("fr-TN") || "•";
 
     return (
       <button
         key={categoryId || "all"}
         ref={isSelected ? selectedCategoryRef : null}
         type="button"
-        className={`category-bar__choice ${
-          image || icon
-            ? "category-bar__choice--visual"
-            : "category-bar__choice--chip"
-        }${isSelected ? " is-selected" : ""}`}
+        className={`category-bar__choice${isSelected ? " is-selected" : ""}`}
         onClick={() => onCategorySelect(categoryId)}
         aria-pressed={isSelected}
         title={label}
       >
-        {(image || icon) && (
-          <span className="category-bar__visual">
-            {image ? (
-              <img src={resolveMediaUrl(image)} alt="" loading="lazy" />
-            ) : (
-              <span aria-hidden="true">{icon}</span>
-            )}
-          </span>
-        )}
+        <span className="category-bar__visual" aria-hidden="true">
+          {isAll ? (
+            <svg viewBox="0 0 24 24" fill="none">
+              <rect x="4" y="4" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.8" />
+              <rect x="14" y="4" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.8" />
+              <rect x="4" y="14" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.8" />
+              <rect x="14" y="14" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.8" />
+            </svg>
+          ) : image ? (
+            <img src={resolveMediaUrl(image)} alt="" loading="lazy" />
+          ) : (
+            <span className="category-bar__initial">{icon || initial}</span>
+          )}
+        </span>
         <span className="category-bar__label">{label}</span>
       </button>
     );
@@ -78,9 +82,7 @@ const CategoryBar = ({
   return (
     <div className="category-bar">
       <div
-        className={`category-bar__main${
-          hasCategoryImages ? " category-bar__main--visuals" : " category-bar__main--chips"
-        }`}
+        className="category-bar__main"
         role="group"
         aria-label="Catégories"
       >
