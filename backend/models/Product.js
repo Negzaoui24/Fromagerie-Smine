@@ -7,6 +7,8 @@ const ProduitSchema = new mongoose.Schema({
   prixAchat: { type: Number, default: 0 },
   prixVente: { type: Number, required: true },
   venteParGros: { type: Boolean, default: false },
+  pinned: { type: Boolean, default: false },
+  position: { type: Number, default: 0 },
   prixVenteGros: {
     type: Number,
     default: null,

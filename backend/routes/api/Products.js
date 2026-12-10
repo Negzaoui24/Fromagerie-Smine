@@ -42,6 +42,106 @@ const deleteLocalImage = async (imageUrl) => {
   }
 };
 
+const isValidObjectId = (id) =>
+  typeof id === "string" &&
+  /^[a-f\d]{24}$/i.test(id) &&
+  mongoose.Types.ObjectId.isValid(id);
+
+router.patch("/:id/pin", authMiddleware, adminOnly, async (req, res) => {
+  const { id } = req.params;
+  const { pinned } = req.body || {};
+
+  if (!isValidObjectId(id)) {
+    return res.status(400).json({ status: "notok", msg: "ID de produit invalide.", data: null });
+  }
+  if (typeof pinned !== "boolean") {
+    return res.status(400).json({ status: "notok", msg: "Le champ pinned doit être un booléen.", data: null });
+  }
+
+  try {
+    const produit = await Produit.findById(id);
+    if (!produit) {
+      return res.status(404).json({ status: "notok", msg: "Produit non trouvé.", data: null });
+    }
+
+    let position = 0;
+    if (pinned) {
+      const lastPinnedProduit = await Produit.findOne({ pinned: true })
+        .sort({ position: -1 })
+        .select("position")
+        .lean();
+      position = (lastPinnedProduit?.position || 0) + 1;
+    }
+
+    produit.pinned = pinned;
+    produit.position = position;
+    await produit.save();
+
+    return res.status(200).json({
+      status: "ok",
+      msg: pinned ? "Produit épinglé." : "Produit retiré de la tête de liste.",
+      data: produit
+    });
+  } catch (err) {
+    console.error("Erreur lors de l'épinglage du produit:", err);
+    return res.status(500).json({ status: "error", msg: "Erreur serveur.", data: null });
+  }
+});
+
+router.put("/reorder", authMiddleware, adminOnly, async (req, res) => {
+  const { ids } = req.body || {};
+
+  if (
+    !Array.isArray(ids) ||
+    ids.some((id) => !isValidObjectId(id)) ||
+    new Set(ids.map((id) => id.toLowerCase())).size !== ids.length
+  ) {
+    return res.status(400).json({
+      status: "notok",
+      msg: "Fournissez une liste d'identifiants de produits valides et uniques.",
+      data: null
+    });
+  }
+
+  try {
+    if (ids.length === 0) {
+      return res.status(200).json({ status: "ok", msg: "Ordre mis à jour.", data: [] });
+    }
+
+    const produits = await Produit.find({ _id: { $in: ids } }).select("_id pinned").lean();
+    if (produits.length !== ids.length) {
+      return res.status(404).json({
+        status: "notok",
+        msg: "Un ou plusieurs produits sont introuvables.",
+        data: null
+      });
+    }
+    if (produits.some((produit) => produit.pinned !== true)) {
+      return res.status(400).json({
+        status: "notok",
+        msg: "Seuls les produits épinglés peuvent être réordonnés.",
+        data: null
+      });
+    }
+
+    await Produit.bulkWrite(ids.map((id, index) => ({
+      updateOne: {
+        filter: { _id: id, pinned: true },
+        update: { $set: { position: index + 1 } }
+      }
+    })));
+
+    return res.status(200).json({
+      status: "ok",
+      msg: "Ordre d'affichage mis à jour.",
+      data: ids.map((id, index) => ({ id, position: index + 1 }))
+    });
+  } catch (err) {
+    console.error("Erreur lors du réordonnancement des produits:", err);
+    return res.status(500).json({ status: "error", msg: "Erreur serveur.", data: null });
+  }
+});
+
 router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async (req, res) => {
   try {
     const {
@@ -195,6 +295,13 @@ router.get("/", async (req, res) => {
     const produits = await Produit.find()
       .populate("categorie", "nom")
       .populate("sousCategorie", "nom");
+    produits.sort((a, b) => {
+      const pinnedDifference = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+      if (pinnedDifference !== 0) return pinnedDifference;
+
+      const positionDifference = (a.position ?? 0) - (b.position ?? 0);
+      return positionDifference;
+    });
     res.status(200).json({
       status: "ok",
       produits

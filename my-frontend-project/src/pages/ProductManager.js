@@ -22,11 +22,21 @@ import {
   Grid,
   Card,
   CardMedia,
+  Chip,
   FormControlLabel,
   Checkbox,
   useMediaQuery
 } from "@mui/material";
-import { Edit, Delete, CloudUpload, Info } from "@mui/icons-material";
+import {
+  ArrowDownward,
+  ArrowUpward,
+  Edit,
+  Delete,
+  CloudUpload,
+  Info,
+  PushPin,
+  PushPinOutlined
+} from "@mui/icons-material";
 import api, { buildApiUrl } from "../api";
 import { resolveMediaUrl } from "../config/media";
 import "./ProductManager.css";
@@ -71,6 +81,8 @@ const ProductManager = () => {
   const [expandedProductId, setExpandedProductId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ text: "", type: "" });
+  const [pinningProductIds, setPinningProductIds] = useState([]);
+  const [reorderingPinned, setReorderingPinned] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
   const [formErrors, setFormErrors] = useState({});
@@ -273,6 +285,86 @@ const ProductManager = () => {
       String(product.quantite).includes(search)
     );
   });
+  const pinnedProducts = products
+    .filter((product) => product.pinned)
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+
+  const handleTogglePin = async (product) => {
+    const pinned = !product.pinned;
+    const token = localStorage.getItem("token") || "";
+    setPinningProductIds((current) => [...current, product._id]);
+
+    try {
+      const { data } = await api.patch(
+        buildApiUrl(`/produits/${product._id}/pin`),
+        { pinned },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (data.status !== "ok" || !data.data) {
+        throw new Error(data.msg || "Impossible de modifier l'affichage du produit.");
+      }
+
+      setProducts((current) =>
+        current.map((item) => (item._id === product._id ? data.data : item))
+      );
+      setMessage({
+        text: pinned ? "Produit épinglé en tête de liste." : "Produit retiré de la tête de liste.",
+        type: "success"
+      });
+    } catch (err) {
+      setMessage({
+        text: err.response?.data?.msg || err.message || "Impossible de modifier l'affichage du produit.",
+        type: "error"
+      });
+    } finally {
+      setPinningProductIds((current) => current.filter((id) => id !== product._id));
+    }
+  };
+
+  const handleMovePinnedProduct = async (productId, direction) => {
+    if (reorderingPinned || pinningProductIds.length > 0) return;
+
+    const currentPinned = products
+      .filter((product) => product.pinned)
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    const currentIndex = currentPinned.findIndex((product) => product._id === productId);
+    const nextIndex = currentIndex + direction;
+    if (currentIndex < 0 || nextIndex < 0 || nextIndex >= currentPinned.length) return;
+
+    const previousProducts = products;
+    const nextPinned = [...currentPinned];
+    [nextPinned[currentIndex], nextPinned[nextIndex]] = [
+      nextPinned[nextIndex],
+      nextPinned[currentIndex]
+    ];
+    const nextProducts = [
+      ...nextPinned.map((product, index) => ({ ...product, position: index + 1 })),
+      ...products.filter((product) => !product.pinned)
+    ];
+
+    setProducts(nextProducts);
+    setReorderingPinned(true);
+    try {
+      const token = localStorage.getItem("token") || "";
+      const { data } = await api.put(
+        buildApiUrl("/produits/reorder"),
+        { ids: nextPinned.map((product) => product._id) },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (data.status !== "ok") {
+        throw new Error(data.msg || "Impossible d'enregistrer le nouvel ordre.");
+      }
+      setMessage({ text: "Ordre d'affichage mis à jour.", type: "success" });
+    } catch (err) {
+      setProducts(previousProducts);
+      setMessage({
+        text: err.response?.data?.msg || err.message || "Impossible d'enregistrer le nouvel ordre.",
+        type: "error"
+      });
+    } finally {
+      setReorderingPinned(false);
+    }
+  };
 
   // Ajouter produit (POST /products/add)
   const handleAdd = async (e) => {
@@ -491,6 +583,73 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
           {message.text}
         </Alert>
       )}
+      <Paper
+        variant="outlined"
+        sx={{
+          mb: 3,
+          p: { xs: 1.5, sm: 2 },
+          width: "100%",
+          minWidth: 0,
+          boxSizing: "border-box"
+        }}
+      >
+        <Typography variant="h6" sx={{ fontWeight: "bold", mb: 0.5 }}>
+          Ordre d'affichage
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Les produits épinglés apparaissent en premier sur les pages client et gros.
+        </Typography>
+        {pinnedProducts.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">
+            Aucun produit épinglé.
+          </Typography>
+        ) : (
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
+            {pinnedProducts.map((product, index) => (
+              <Box
+                key={product._id}
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 1,
+                  minWidth: 0,
+                  maxWidth: "100%",
+                  p: 1,
+                  border: "1px solid #e5e7eb",
+                  borderRadius: 1
+                }}
+              >
+                <Typography sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                  {index + 1}. {product.name}
+                </Typography>
+                <Box sx={{ display: "flex", flexShrink: 0, gap: 0.5 }}>
+                  <IconButton
+                    aria-label={`Monter ${product.name}`}
+                    onClick={() => handleMovePinnedProduct(product._id, -1)}
+                    disabled={index === 0 || reorderingPinned || pinningProductIds.length > 0}
+                    sx={{ width: 40, height: 40, minWidth: 40, minHeight: 40 }}
+                  >
+                    <ArrowUpward />
+                  </IconButton>
+                  <IconButton
+                    aria-label={`Descendre ${product.name}`}
+                    onClick={() => handleMovePinnedProduct(product._id, 1)}
+                    disabled={
+                      index === pinnedProducts.length - 1 ||
+                      reorderingPinned ||
+                      pinningProductIds.length > 0
+                    }
+                    sx={{ width: 40, height: 40, minWidth: 40, minHeight: 40 }}
+                  >
+                    <ArrowDownward />
+                  </IconButton>
+                </Box>
+              </Box>
+            ))}
+          </Box>
+        )}
+      </Paper>
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, alignItems: "center", mb: 3 }}>
         <Button
           variant="contained"
@@ -1119,27 +1278,56 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                         </Grid>
                       </Box>
                     )}
-                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                      <IconButton
-                        aria-label="Modifier le produit"
-                        onClick={() => handleEditClick(product)}
-                        color="warning"
-                        size="small"
-                        className="product-manager-mobile-button"
-                        sx={{ border: '1px solid rgba(0,0,0,0.12)', borderRadius: 1 }}
+                    <Box sx={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
+                      <Button
+                        variant={product.pinned ? "contained" : "outlined"}
+                        color={product.pinned ? "primary" : "inherit"}
+                        startIcon={product.pinned ? <PushPin /> : <PushPinOutlined />}
+                        onClick={() => handleTogglePin(product)}
+                        disabled={reorderingPinned || pinningProductIds.length > 0}
+                        fullWidth
+                        sx={{
+                          minHeight: 40,
+                          minWidth: 0,
+                          px: 0.75,
+                          fontSize: "0.68rem",
+                          whiteSpace: "normal",
+                          overflowWrap: "anywhere"
+                        }}
                       >
-                        <Edit />
-                      </IconButton>
-                      <IconButton
-                        aria-label="Supprimer le produit"
-                        onClick={() => handleDelete(product._id)}
-                        color="error"
-                        size="small"
-                        className="product-manager-mobile-button"
-                        sx={{ border: '1px solid rgba(0,0,0,0.12)', borderRadius: 1 }}
-                      >
-                        <Delete />
-                      </IconButton>
+                        {product.pinned ? "Retirer de la tête de liste" : "Afficher en premier"}
+                      </Button>
+                      {product.pinned && (
+                        <Chip
+                          icon={<PushPin />}
+                          label="Épinglé"
+                          size="small"
+                          color="primary"
+                          sx={{ alignSelf: "flex-start", maxWidth: "100%" }}
+                        />
+                      )}
+                      <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end" }}>
+                        <IconButton
+                          aria-label="Modifier le produit"
+                          onClick={() => handleEditClick(product)}
+                          color="warning"
+                          size="small"
+                          className="product-manager-mobile-button"
+                          sx={{ border: '1px solid rgba(0,0,0,0.12)', borderRadius: 1 }}
+                        >
+                          <Edit />
+                        </IconButton>
+                        <IconButton
+                          aria-label="Supprimer le produit"
+                          onClick={() => handleDelete(product._id)}
+                          color="error"
+                          size="small"
+                          className="product-manager-mobile-button"
+                          sx={{ border: '1px solid rgba(0,0,0,0.12)', borderRadius: 1 }}
+                        >
+                          <Delete />
+                        </IconButton>
+                      </Box>
                     </Box>
                   </Card>
                 </Grid>
@@ -1196,6 +1384,25 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                     )}
                   </TableCell>
                   <TableCell>
+                    <Button
+                      variant={product.pinned ? "contained" : "outlined"}
+                      color={product.pinned ? "primary" : "inherit"}
+                      startIcon={product.pinned ? <PushPin /> : <PushPinOutlined />}
+                      onClick={() => handleTogglePin(product)}
+                      disabled={reorderingPinned || pinningProductIds.length > 0}
+                      sx={{ minHeight: 40, mb: 1, whiteSpace: "normal" }}
+                    >
+                      {product.pinned ? "Retirer de la tête de liste" : "Afficher en premier"}
+                    </Button>
+                    {product.pinned && (
+                      <Chip
+                        icon={<PushPin />}
+                        label="Épinglé"
+                        size="small"
+                        color="primary"
+                        sx={{ display: "flex", width: "fit-content", mb: 1 }}
+                      />
+                    )}
                     <IconButton
                       aria-label="Modifier le produit"
                       onClick={() => handleEditClick(product)}
