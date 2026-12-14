@@ -11,6 +11,7 @@ import LoginSelection from "./pages/LoginSelection";
 import { Routes, Route, Navigate } from "react-router-dom";
 import Navbar from "./pages/Navbar";
 import ClientDashboard from "./pages/ClientDashboard";
+import ProductDetails from "./pages/ProductDetails";
 import { loadStripe } from "@stripe/stripe-js";
 import { Elements } from "@stripe/react-stripe-js";
 import CheckoutForm from "./pages/CheckoutForm";
@@ -58,6 +59,13 @@ const App = () => {
         <>
           <Navbar space="client" />
           <Home />
+        </>
+      } />
+
+      <Route path="/client/produit/:productId" element={
+        <>
+          <Navbar space="client" />
+          <ProductDetails />
         </>
       } />
 

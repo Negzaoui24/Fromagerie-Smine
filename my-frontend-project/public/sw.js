@@ -10,7 +10,7 @@ const PRECACHE_URLS = [
 ];
 
 const isApiRequest = (url) => {
-  return ["/produits", "/categories", "/users/home", "/users/commercials", "/orders/client", "/orders", "/stripe"].some((path) => url.pathname.startsWith(path));
+  return ["/users", "/categories", "/subcategories", "/produits", "/commercial-clients", "/orders", "/notifications", "/push", "/stripe", "/settings"].some((path) => url.pathname.startsWith(path));
 };
 
 const isStaticAsset = (url) => {
@@ -82,6 +82,10 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
 
   if (request.method !== "GET") {
+    return;
+  }
+
+  if (url.origin !== self.location.origin) {
     return;
   }
 

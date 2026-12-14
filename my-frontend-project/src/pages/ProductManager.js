@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useState, useEffect } from "react";
 import {
   Container,
   TextField,
@@ -39,11 +39,13 @@ import {
 } from "@mui/icons-material";
 import api, { buildApiUrl } from "../api";
 import { resolveMediaUrl } from "../config/media";
+import useSettings from "../context/SettingsContext";
 import "./ProductManager.css";
 
 const API_URL = buildApiUrl("/produits");
 
 const ProductManager = () => {
+  const { settings } = useSettings();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [subCategories, setSubCategories] = useState([]);
@@ -84,42 +86,14 @@ const ProductManager = () => {
   const [pinningProductIds, setPinningProductIds] = useState([]);
   const [reorderingPinned, setReorderingPinned] = useState(false);
   const [searchText, setSearchText] = useState("");
+  const [archiveFilter, setArchiveFilter] = useState("false");
+  const [selectedProductIds, setSelectedProductIds] = useState([]);
+  const [processingArchive, setProcessingArchive] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const [dragActive, setDragActive] = useState(false);
 
-  const loadAdminSettings = () => {
-    try {
-      const raw = localStorage.getItem("adminSettings");
-      if (!raw) {
-        return { showPriceHome: true, showPriceGros: true, requireAllProductFields: true };
-      }
-
-      const parsed = JSON.parse(raw);
-      return {
-        showPriceHome: parsed.showPriceHome !== false,
-        showPriceGros: parsed.showPriceGros !== false,
-        requireAllProductFields: parsed.requireAllProductFields !== false
-      };
-    } catch (err) {
-      return { showPriceHome: true, showPriceGros: true, requireAllProductFields: true };
-    }
-  };
-
-  const [requireAllProductFields, setRequireAllProductFields] = useState(
-    () => loadAdminSettings().requireAllProductFields
-  );
-
-  useEffect(() => {
-    const handleStorage = (event) => {
-      if (event.key === "adminSettings") {
-        setRequireAllProductFields(loadAdminSettings().requireAllProductFields);
-      }
-    };
-
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
+  const requireAllProductFields = settings.requireAllProductFields;
 
   const isMobile = useMediaQuery("(max-width:600px)");
 
@@ -220,10 +194,10 @@ const ProductManager = () => {
   const progress = countCompletedSections();
 
   // Récupérer tous les produits (GET /products)
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async (archived = archiveFilter) => {
     setLoading(true);
     try {
-      const { data } = await api.get(API_URL);
+      const { data } = await api.get(buildApiUrl(`/produits/admin?archived=${archived}`));
       if (data.status === "ok" && data.produits) {
         setProducts(data.produits);
       } else {
@@ -235,7 +209,7 @@ const ProductManager = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [archiveFilter]);
 
   const fetchCategories = async () => {
     try {
@@ -266,7 +240,11 @@ const ProductManager = () => {
   };
 
   useEffect(() => {
-    fetchProducts();
+    fetchProducts(archiveFilter);
+    setSelectedProductIds([]);
+  }, [archiveFilter, fetchProducts]);
+
+  useEffect(() => {
     fetchCategories();
     fetchSubCategories();
   }, []);
@@ -286,7 +264,7 @@ const ProductManager = () => {
     );
   });
   const pinnedProducts = products
-    .filter((product) => product.pinned)
+    .filter((product) => product.pinned && product.isArchived !== true)
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 
   const handleTogglePin = async (product) => {
@@ -325,7 +303,7 @@ const ProductManager = () => {
     if (reorderingPinned || pinningProductIds.length > 0) return;
 
     const currentPinned = products
-      .filter((product) => product.pinned)
+      .filter((product) => product.pinned && product.isArchived !== true)
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
     const currentIndex = currentPinned.findIndex((product) => product._id === productId);
     const nextIndex = currentIndex + direction;
@@ -567,6 +545,83 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
     }
   };
 
+  const handleArchiveProduct = async (product) => {
+    const shouldArchive = product.isArchived !== true;
+    if (shouldArchive && !window.confirm(`Archiver « ${product.name} » ?`)) {
+      return;
+    }
+
+    setProcessingArchive(true);
+    try {
+      const action = shouldArchive ? "archive" : "unarchive";
+      const { data } = await api.patch(buildApiUrl(`/produits/${product._id}/${action}`));
+      if (data.status !== "ok") {
+        throw new Error(data.msg || "Impossible de modifier l'archivage du produit.");
+      }
+
+      setSelectedProductIds((current) => current.filter((id) => id !== product._id));
+      setMessage({
+        text: shouldArchive ? "Produit archivé avec succès." : "Produit désarchivé avec succès.",
+        type: "success"
+      });
+      await fetchProducts(archiveFilter);
+    } catch (err) {
+      setMessage({
+        text: err.response?.data?.msg || err.message || "Impossible de modifier l'archivage du produit.",
+        type: "error"
+      });
+    } finally {
+      setProcessingArchive(false);
+    }
+  };
+
+  const handleArchiveSelected = async () => {
+    if (!selectedProductIds.length || archiveFilter === "all") {
+      return;
+    }
+
+    const shouldArchive = archiveFilter !== "true";
+    if (
+      shouldArchive &&
+      !window.confirm(`Archiver les ${selectedProductIds.length} produits sélectionnés ?`)
+    ) {
+      return;
+    }
+
+    setProcessingArchive(true);
+    try {
+      const { data } = await api.patch(buildApiUrl("/produits/archive-many"), {
+        ids: selectedProductIds,
+        isArchived: shouldArchive
+      });
+      if (data.status !== "ok") {
+        throw new Error(data.msg || "Impossible de modifier les produits sélectionnés.");
+      }
+
+      setSelectedProductIds([]);
+      setMessage({
+        text: shouldArchive ? "Produits archivés avec succès." : "Produits désarchivés avec succès.",
+        type: "success"
+      });
+      await fetchProducts(archiveFilter);
+    } catch (err) {
+      setMessage({
+        text: err.response?.data?.msg || err.message || "Impossible de modifier les produits sélectionnés.",
+        type: "error"
+      });
+    } finally {
+      setProcessingArchive(false);
+    }
+  };
+
+  const toggleProductSelection = (productId) => {
+    setSelectedProductIds((current) =>
+      current.includes(productId)
+        ? current.filter((id) => id !== productId)
+        : [...current, productId]
+    );
+  };
+
   return (
     <Container maxWidth="md" sx={{ py: 4 }}>
       <Typography variant="h4" sx={{ mb: 3, fontWeight: "bold" }}>
@@ -657,7 +712,6 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
           onClick={() => {
             const nextShowAddForm = !showAddForm;
             if (nextShowAddForm) {
-              setRequireAllProductFields(loadAdminSettings().requireAllProductFields);
               setFormErrors({});
             }
             setShowAddForm(nextShowAddForm);
@@ -673,6 +727,50 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
           fullWidth
           sx={{ minWidth: 240 }}
         />
+      </Box>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, alignItems: "center", mb: 3 }}>
+        {[
+          { value: "false", label: "Actifs" },
+          { value: "true", label: "Archivés" },
+          { value: "all", label: "Tous" }
+        ].map((filter) => (
+          <Button
+            key={filter.value}
+            variant={archiveFilter === filter.value ? "contained" : "outlined"}
+            onClick={() => setArchiveFilter(filter.value)}
+          >
+            {filter.label}
+          </Button>
+        ))}
+        {archiveFilter !== "all" && (
+          <>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={displayedProducts.length > 0 && selectedProductIds.length === displayedProducts.length}
+                  indeterminate={selectedProductIds.length > 0 && selectedProductIds.length < displayedProducts.length}
+                  onChange={(event) =>
+                    setSelectedProductIds(
+                      event.target.checked ? displayedProducts.map((product) => product._id) : []
+                    )
+                  }
+                  disabled={displayedProducts.length === 0 || processingArchive}
+                />
+              }
+              label="Tout sélectionner"
+            />
+            {selectedProductIds.length > 0 && (
+              <Button
+                variant="outlined"
+                color={archiveFilter === "true" ? "success" : "warning"}
+                onClick={handleArchiveSelected}
+                disabled={processingArchive}
+              >
+                {archiveFilter === "true" ? "Désarchiver" : "Archiver"} la sélection ({selectedProductIds.length})
+              </Button>
+            )}
+          </>
+        )}
       </Box>
 
       {showAddForm && (
@@ -1207,7 +1305,9 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
           <CircularProgress />
         </Box>
       ) : products.length === 0 ? (
-        <Alert severity="info">Aucun produit disponible. Commencez par en ajouter un!</Alert>
+        <Alert severity="info">
+          {archiveFilter === "true" ? "Aucun produit archivé." : "Aucun produit disponible dans ce filtre."}
+        </Alert>
       ) : (
         <>
           {displayedProducts.length === 0 ? (
@@ -1217,6 +1317,19 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               {displayedProducts.map((product) => (
                 <Grid item xs={6} key={product._id} className="product-manager-mobile-grid-item">
                   <Card variant="outlined" className="product-manager-mobile-card">
+                    {archiveFilter !== "all" && (
+                      <FormControlLabel
+                        control={
+                          <Checkbox
+                            checked={selectedProductIds.includes(product._id)}
+                            onChange={() => toggleProductSelection(product._id)}
+                            disabled={processingArchive}
+                            size="small"
+                          />
+                        }
+                        label="Sélectionner"
+                      />
+                    )}
                     {product.images?.length > 0 && (
                       <CardMedia
                         component="img"
@@ -1229,6 +1342,13 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                       <Typography className="product-manager-mobile-title" variant="subtitle1" fontWeight="bold">
                         {product.name}
                       </Typography>
+                      {product.isArchived === true && (
+                        <Chip
+                          label={`Archivé${product.archivedAt ? ` le ${new Date(product.archivedAt).toLocaleDateString("fr-FR")}` : ""}`}
+                          color="warning"
+                          size="small"
+                        />
+                      )}
                       <Typography className="product-manager-mobile-category" variant="caption" color="textSecondary">
                         {product.categorie ? product.categorie.nom : "Sans catégorie"}
                       </Typography>
@@ -1307,6 +1427,15 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                         />
                       )}
                       <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end" }}>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color={product.isArchived === true ? "success" : "warning"}
+                          onClick={() => handleArchiveProduct(product)}
+                          disabled={processingArchive}
+                        >
+                          {product.isArchived === true ? "Désarchiver" : "Archiver"}
+                        </Button>
                         <IconButton
                           aria-label="Modifier le produit"
                           onClick={() => handleEditClick(product)}
@@ -1338,7 +1467,9 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
           <Table>
             <TableHead sx={{ backgroundColor: "#f5f5f5" }}>
               <TableRow>
+                {archiveFilter !== "all" && <TableCell sx={{ fontWeight: "bold" }}>Sélection</TableCell>}
                 <TableCell sx={{ fontWeight: "bold" }}>Nom</TableCell>
+                <TableCell sx={{ fontWeight: "bold" }}>État</TableCell>
                 <TableCell sx={{ fontWeight: "bold" }}>Prix Achat</TableCell>
                 <TableCell sx={{ fontWeight: "bold" }}>Prix Vente</TableCell>
                 <TableCell sx={{ fontWeight: "bold" }}>Vente gros</TableCell>
@@ -1351,7 +1482,28 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
             <TableBody>
               {displayedProducts.map((product) => (
                 <TableRow key={product._id} hover>
+                  {archiveFilter !== "all" && (
+                    <TableCell padding="checkbox">
+                      <Checkbox
+                        checked={selectedProductIds.includes(product._id)}
+                        onChange={() => toggleProductSelection(product._id)}
+                        disabled={processingArchive}
+                        inputProps={{ "aria-label": `Sélectionner ${product.name}` }}
+                      />
+                    </TableCell>
+                  )}
                   <TableCell>{product.name}</TableCell>
+                  <TableCell>
+                    {product.isArchived === true ? (
+                      <Chip
+                        label={`Archivé${product.archivedAt ? ` le ${new Date(product.archivedAt).toLocaleDateString("fr-FR")}` : ""}`}
+                        color="warning"
+                        size="small"
+                      />
+                    ) : (
+                      "Actif"
+                    )}
+                  </TableCell>
                   <TableCell>{product.prixAchat} DT</TableCell>
                   <TableCell>{product.prixVente} DT</TableCell>
                   <TableCell>{product.venteParGros ? "Oui" : "Non"}</TableCell>
@@ -1384,6 +1536,15 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                     )}
                   </TableCell>
                   <TableCell>
+                    <Button
+                      variant="outlined"
+                      color={product.isArchived === true ? "success" : "warning"}
+                      onClick={() => handleArchiveProduct(product)}
+                      disabled={processingArchive}
+                      sx={{ mr: 1 }}
+                    >
+                      {product.isArchived === true ? "Désarchiver" : "Archiver"}
+                    </Button>
                     <Button
                       variant={product.pinned ? "contained" : "outlined"}
                       color={product.pinned ? "primary" : "inherit"}

@@ -2,8 +2,65 @@ const router = require("express").Router();
 const authMiddleware = require("../middleware/authMiddleware");
 const adminOnly = require("../middleware/adminOnly");
 const SiteSetting = require("../models/SiteSetting");
+const Settings = require("../models/Settings");
 
 const HERO_MEDIA_KEY = "hero-media";
+const GLOBAL_SETTINGS_KEY = "global";
+const SETTING_FIELDS = ["showPriceHome", "showPriceGros", "requireAllProductFields"];
+
+router.get("/", async (req, res) => {
+  try {
+    const settings = await Settings.findOneAndUpdate(
+      { key: GLOBAL_SETTINGS_KEY },
+      { $setOnInsert: { key: GLOBAL_SETTINGS_KEY } },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    );
+    return res.status(200).json({
+      status: "ok",
+      data: Object.fromEntries(SETTING_FIELDS.map((field) => [field, settings[field]]))
+    });
+  } catch (error) {
+    console.error("Erreur lors de la lecture des paramètres:", error);
+    return res.status(500).json({ status: "error", msg: "Impossible de récupérer les paramètres." });
+  }
+});
+
+router.put("/", authMiddleware, adminOnly, async (req, res) => {
+  const receivedSettings = req.body;
+  if (!receivedSettings || typeof receivedSettings !== "object" || Array.isArray(receivedSettings)) {
+    return res.status(400).json({ status: "error", msg: "Les paramètres reçus sont invalides." });
+  }
+
+  const fields = Object.keys(receivedSettings);
+  const unknownFields = fields.filter((field) => !SETTING_FIELDS.includes(field));
+  if (unknownFields.length > 0) {
+    return res.status(400).json({
+      status: "error",
+      msg: `Champ(s) de paramètre inconnu(s): ${unknownFields.join(", ")}.`
+    });
+  }
+  if (fields.length === 0 || fields.some((field) => typeof receivedSettings[field] !== "boolean")) {
+    return res.status(400).json({
+      status: "error",
+      msg: "Au moins un paramètre connu de type booléen est requis."
+    });
+  }
+
+  try {
+    const settings = await Settings.findOneAndUpdate(
+      { key: GLOBAL_SETTINGS_KEY },
+      { $set: receivedSettings, $setOnInsert: { key: GLOBAL_SETTINGS_KEY } },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+    return res.status(200).json({
+      status: "ok",
+      data: Object.fromEntries(SETTING_FIELDS.map((field) => [field, settings[field]]))
+    });
+  } catch (error) {
+    console.error("Erreur lors de l'enregistrement des paramètres:", error);
+    return res.status(500).json({ status: "error", msg: "Impossible d'enregistrer les paramètres." });
+  }
+});
 
 router.get("/hero-media", async (req, res) => {
   try {

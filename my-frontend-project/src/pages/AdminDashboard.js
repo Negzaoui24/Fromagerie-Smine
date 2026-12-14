@@ -5,6 +5,7 @@ import { subscribeToPush } from "../utils/pushNotifications";
 import CategoryManager from "./CategoryManager";
 import SubCategoryManager from "./SubCategoryManager";
 import ProductManager from "./ProductManager";
+import useSettings from "../context/SettingsContext";
 import "./AdminDashboard.css";
 
 const SUPER_ADMIN_EMAILS = [
@@ -66,6 +67,7 @@ const panels = [
 const VALID_ORDER_STATUSES = ["pending", "confirmed", "cancelled"];
 
 function AdminDashboard() {
+  const { settings, loading: settingsLoading, saveSettings } = useSettings();
   const currentAdminEmail = localStorage.getItem("email") || "";
   const currentUserName = localStorage.getItem("name") || "vous";
   const currentUserRole = localStorage.getItem("role") || "";
@@ -98,25 +100,9 @@ function AdminDashboard() {
   });
   const [adminMessage, setAdminMessage] = useState({ text: "", type: "" });
   const [heroMedia, setHeroMedia] = useState(null);
-  const [adminSettings, setAdminSettings] = useState(() => {
-    try {
-      const savedSettings = localStorage.getItem("adminSettings");
-      return savedSettings
-        ? JSON.parse(savedSettings)
-        : {
-            showPriceHome: true,
-            showPriceGros: true,
-            requireAllProductFields: true,
-          };
-    } catch (error) {
-      return {
-        showPriceHome: true,
-        showPriceGros: true,
-        requireAllProductFields: true,
-      };
-    }
-  });
-  const [settingsMessage, setSettingsMessage] = useState("");
+  const [adminSettings, setAdminSettings] = useState(settings);
+  const [settingsMessage, setSettingsMessage] = useState({ text: "", type: "" });
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [videoMessage, setVideoMessage] = useState("");
   const [isSubmittingAdmin, setIsSubmittingAdmin] = useState(false);
   const [users, setUsers] = useState([]);
@@ -143,6 +129,10 @@ function AdminDashboard() {
 
   const orderRefs = useRef({});
   const [highlightOrderId, setHighlightOrderId] = useState(null);
+
+  useEffect(() => {
+    setAdminSettings(settings);
+  }, [settings]);
 
   // Ref pour scroller vers la section du contenu
   const contentPanelRef = useRef(null);
@@ -219,26 +209,6 @@ function AdminDashboard() {
       }
     }
 
-    const handleStorage = (event) => {
-      if (event.key === "adminSettings") {
-        try {
-          setAdminSettings(event.newValue ? JSON.parse(event.newValue) : {
-            showPriceHome: true,
-            showPriceGros: true,
-            requireAllProductFields: true,
-          });
-        } catch (error) {
-          setAdminSettings({
-            showPriceHome: true,
-            showPriceGros: true,
-            requireAllProductFields: true,
-          });
-        }
-      }
-    };
-
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
   }, [canCreateAdmin]);
 
   const activeConfig = useMemo(
@@ -304,19 +274,26 @@ function AdminDashboard() {
     }
   };
 
-  const handleSaveAdminSettings = (event) => {
+  const handleSaveAdminSettings = async (event) => {
     event.preventDefault();
+    setIsSavingSettings(true);
+    setSettingsMessage({ text: "", type: "" });
     try {
       const nextSettings = {
         showPriceHome: adminSettings.showPriceHome,
         showPriceGros: adminSettings.showPriceGros,
         requireAllProductFields: adminSettings.requireAllProductFields,
       };
-      localStorage.setItem("adminSettings", JSON.stringify(nextSettings));
-      setAdminSettings(nextSettings);
-      setSettingsMessage("Paramètres enregistrés avec succès.");
+      const savedSettings = await saveSettings(nextSettings);
+      setAdminSettings(savedSettings);
+      setSettingsMessage({ text: "Paramètres enregistrés avec succès.", type: "success" });
     } catch (error) {
-      setSettingsMessage("Impossible d'enregistrer les paramètres.");
+      setSettingsMessage({
+        text: error.response?.data?.msg || error.message || "Impossible d'enregistrer les paramètres.",
+        type: "error"
+      });
+    } finally {
+      setIsSavingSettings(false);
     }
   };
 
@@ -840,14 +817,14 @@ function AdminDashboard() {
               </label>
             </div>
 
-            <button type="submit" className="admin-primary-button">
-              Enregistrer les paramètres
+            <button type="submit" className="admin-primary-button" disabled={settingsLoading || isSavingSettings}>
+              {settingsLoading ? "Chargement des paramètres..." : isSavingSettings ? "Enregistrement..." : "Enregistrer les paramètres"}
             </button>
           </form>
 
-          {settingsMessage && (
-            <p className="admin-feedback admin-feedback-success" style={{ marginTop: "1rem" }}>
-              {settingsMessage}
+          {settingsMessage.text && (
+            <p className={`admin-feedback admin-feedback-${settingsMessage.type}`} style={{ marginTop: "1rem" }}>
+              {settingsMessage.text}
             </p>
           )}
         </div>

@@ -47,6 +47,96 @@ const isValidObjectId = (id) =>
   /^[a-f\d]{24}$/i.test(id) &&
   mongoose.Types.ObjectId.isValid(id);
 
+router.patch("/archive-many", authMiddleware, adminOnly, async (req, res) => {
+  const { ids, isArchived } = req.body || {};
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    ids.some((id) => !isValidObjectId(id)) ||
+    new Set(ids.map((id) => id.toLowerCase())).size !== ids.length ||
+    typeof isArchived !== "boolean"
+  ) {
+    return res.status(400).json({
+      status: "notok",
+      msg: "Fournissez des identifiants de produits uniques et valides et un état d'archivage booléen."
+    });
+  }
+
+  try {
+    const result = await Produit.updateMany(
+      { _id: { $in: ids } },
+      {
+        $set: {
+          isArchived,
+          archivedAt: isArchived ? new Date() : null
+        }
+      }
+    );
+    return res.status(200).json({
+      status: "ok",
+      msg: isArchived ? "Produits archivés avec succès." : "Produits désarchivés avec succès.",
+      modifiedCount: result.modifiedCount
+    });
+  } catch (err) {
+    console.error("Erreur archivage groupé des produits:", err);
+    return res.status(500).json({ status: "error", msg: "Erreur lors de la mise à jour des produits." });
+  }
+});
+
+router.patch("/:id/archive", authMiddleware, adminOnly, async (req, res) => {
+  if (!isValidObjectId(req.params.id)) {
+    return res.status(400).json({ status: "notok", msg: "ID de produit invalide.", data: null });
+  }
+
+  try {
+    const produit = await Produit.findById(req.params.id);
+    if (!produit) {
+      return res.status(404).json({ status: "notok", msg: "Produit non trouvé.", data: null });
+    }
+
+    if (produit.isArchived !== true) {
+      produit.isArchived = true;
+      produit.archivedAt = new Date();
+      await produit.save();
+    }
+
+    return res.status(200).json({
+      status: "ok",
+      msg: "Produit archivé avec succès.",
+      data: produit
+    });
+  } catch (err) {
+    console.error("Erreur lors de l'archivage du produit:", err);
+    return res.status(500).json({ status: "error", msg: "Erreur lors de l'archivage du produit." });
+  }
+});
+
+router.patch("/:id/unarchive", authMiddleware, adminOnly, async (req, res) => {
+  if (!isValidObjectId(req.params.id)) {
+    return res.status(400).json({ status: "notok", msg: "ID de produit invalide.", data: null });
+  }
+
+  try {
+    const produit = await Produit.findByIdAndUpdate(
+      req.params.id,
+      { $set: { isArchived: false, archivedAt: null } },
+      { new: true, runValidators: true }
+    );
+    if (!produit) {
+      return res.status(404).json({ status: "notok", msg: "Produit non trouvé.", data: null });
+    }
+
+    return res.status(200).json({
+      status: "ok",
+      msg: "Produit désarchivé avec succès.",
+      data: produit
+    });
+  } catch (err) {
+    console.error("Erreur lors du désarchivage du produit:", err);
+    return res.status(500).json({ status: "error", msg: "Erreur lors du désarchivage du produit." });
+  }
+});
+
 router.patch("/:id/pin", authMiddleware, adminOnly, async (req, res) => {
   const { id } = req.params;
   const { pinned } = req.body || {};
@@ -59,14 +149,14 @@ router.patch("/:id/pin", authMiddleware, adminOnly, async (req, res) => {
   }
 
   try {
-    const produit = await Produit.findById(id);
+    const produit = await Produit.findOne({ _id: id, isArchived: { $ne: true } });
     if (!produit) {
-      return res.status(404).json({ status: "notok", msg: "Produit non trouvé.", data: null });
+      return res.status(404).json({ status: "notok", msg: "Produit non trouvé ou archivé.", data: null });
     }
 
     let position = 0;
     if (pinned) {
-      const lastPinnedProduit = await Produit.findOne({ pinned: true })
+      const lastPinnedProduit = await Produit.findOne({ pinned: true, isArchived: { $ne: true } })
         .sort({ position: -1 })
         .select("position")
         .lean();
@@ -108,7 +198,11 @@ router.put("/reorder", authMiddleware, adminOnly, async (req, res) => {
       return res.status(200).json({ status: "ok", msg: "Ordre mis à jour.", data: [] });
     }
 
-    const produits = await Produit.find({ _id: { $in: ids } }).select("_id pinned").lean();
+    const produits = await Produit.find({
+      _id: { $in: ids },
+      pinned: true,
+      isArchived: { $ne: true }
+    }).select("_id pinned").lean();
     if (produits.length !== ids.length) {
       return res.status(404).json({
         status: "notok",
@@ -126,7 +220,7 @@ router.put("/reorder", authMiddleware, adminOnly, async (req, res) => {
 
     await Produit.bulkWrite(ids.map((id, index) => ({
       updateOne: {
-        filter: { _id: id, pinned: true },
+        filter: { _id: id, pinned: true, isArchived: { $ne: true } },
         update: { $set: { position: index + 1 } }
       }
     })));
@@ -290,9 +384,38 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
   }
 });
 
+router.get("/admin", authMiddleware, adminOnly, async (req, res) => {
+  const archived = req.query.archived || "false";
+  if (!["true", "false", "all"].includes(archived)) {
+    return res.status(400).json({ status: "notok", msg: "Filtre d'archivage invalide." });
+  }
+
+  const filter = archived === "all"
+    ? {}
+    : archived === "true"
+      ? { isArchived: true }
+      : { isArchived: { $ne: true } };
+  const search = String(req.query.search || "").trim();
+  if (search) {
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.name = { $regex: escapedSearch, $options: "i" };
+  }
+
+  try {
+    const produits = await Produit.find(filter)
+      .populate("categorie", "nom")
+      .populate("sousCategorie", "nom")
+      .sort({ isArchived: 1, name: 1 });
+    return res.status(200).json({ status: "ok", produits });
+  } catch (err) {
+    console.error("Erreur chargement des produits admin:", err);
+    return res.status(500).json({ status: "error", msg: "Erreur serveur" });
+  }
+});
+
 router.get("/", async (req, res) => {
   try {
-    const produits = await Produit.find()
+    const produits = await Produit.find({ isArchived: { $ne: true } })
       .populate("categorie", "nom")
       .populate("sousCategorie", "nom");
     produits.sort((a, b) => {
@@ -313,7 +436,7 @@ router.get("/", async (req, res) => {
 
 router.get("/allProducts", async (req, res) => {
   try {
-    const produits = await Produit.find()
+    const produits = await Produit.find({ isArchived: { $ne: true } })
       .populate("categorie", "nom")
       .populate("sousCategorie", "nom");
     const data = produits.map((p) => ({
@@ -327,6 +450,28 @@ router.get("/allProducts", async (req, res) => {
     res.status(200).json(data);
   } catch (err) {
     res.status(500).json({ status: "error", msg: "Erreur serveur" });
+  }
+});
+
+router.get("/:id", async (req, res) => {
+  if (!isValidObjectId(req.params.id)) {
+    return res.status(404).json({ status: "notok", msg: "Article non disponible." });
+  }
+
+  try {
+    const produit = await Produit.findOne({
+      _id: req.params.id,
+      isArchived: { $ne: true }
+    })
+      .populate("categorie", "nom")
+      .populate("sousCategorie", "nom");
+    if (!produit) {
+      return res.status(404).json({ status: "notok", msg: "Article non disponible." });
+    }
+    return res.status(200).json({ status: "ok", produit });
+  } catch (err) {
+    console.error("Erreur chargement du produit:", err);
+    return res.status(500).json({ status: "error", msg: "Erreur serveur" });
   }
 });
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import api, { buildApiUrl } from "../api";
 import { resolveMediaUrl } from "../config/media";
 import useClientHeroMedia from "../hooks/useClientHeroMedia";
@@ -250,6 +250,9 @@ function ClientDashboard() {
               >
                 Fermer
               </button>
+              <Link className="client-btn" to={`/client/produit/${selectedProduct._id}`}>
+                Ouvrir la fiche produit
+              </Link>
             </div>
           </div>
         </div>

@@ -9,6 +9,8 @@ const ProduitSchema = new mongoose.Schema({
   venteParGros: { type: Boolean, default: false },
   pinned: { type: Boolean, default: false },
   position: { type: Number, default: 0 },
+  isArchived: { type: Boolean, default: false },
+  archivedAt: { type: Date, default: null },
   prixVenteGros: {
     type: Number,
     default: null,

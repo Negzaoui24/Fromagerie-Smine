@@ -4,6 +4,7 @@ import './index.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { BrowserRouter } from "react-router-dom";
+import { SettingsProvider } from "./context/SettingsContext";
 
 const registerServiceWorker = () => {
   if ('serviceWorker' in navigator) {
@@ -25,7 +26,9 @@ registerServiceWorker();
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <BrowserRouter>
-    <App />
+    <SettingsProvider>
+      <App />
+    </SettingsProvider>
   </BrowserRouter>
 );
 

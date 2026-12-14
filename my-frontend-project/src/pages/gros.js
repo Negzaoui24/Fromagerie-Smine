@@ -6,22 +6,33 @@ import ProductSearchBar from "../components/ProductSearchBar";
 import CategoryBar from "../components/CategoryBar";
 import ProductCard, { formatTnd } from "../components/ProductCard";
 import normalizeProductSearchText from "../utils/normalizeProductSearchText";
+import useSettings from "../context/SettingsContext";
+import { loadCartItems, saveCartItems } from "../utils/offline";
 import "./gros.css";
 
 function GrosPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { settings } = useSettings();
   const userRole = localStorage.getItem("role") || "";
   const isGrosClient = userRole === "user";
   
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [selectedCat, setSelectedCat] = useState("");
   const [selectedSubCat, setSelectedSubCat] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [cartItems, setCartItems] = useState([]);
+  const [cartItems, setCartItems] = useState(() => {
+    try {
+      return loadCartItems();
+    } catch (error) {
+      console.warn("Impossible de charger le panier sauvegardé:", error);
+      return [];
+    }
+  });
   const [cartMessage, setCartMessage] = useState("");
   const [cartMessageType, setCartMessageType] = useState("success");
   const [wholesaleCustomer, setWholesaleCustomer] = useState({
@@ -39,15 +50,6 @@ function GrosPage() {
   const [expandedOrderId, setExpandedOrderId] = useState(null);
   const [showQuickBar, setShowQuickBar] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(Boolean(localStorage.getItem("token")));
-  const [showPriceGros, setShowPriceGros] = useState(() => {
-    try {
-      const raw = localStorage.getItem("adminSettings");
-      const parsed = raw ? JSON.parse(raw) : null;
-      return parsed?.showPriceGros !== false;
-    } catch (err) {
-      return true;
-    }
-  });
   const [activeView, setActiveView] = useState("catalog");
   const { clientHeroMedia } = useClientHeroMedia();
   const viewSections = {
@@ -119,14 +121,6 @@ function GrosPage() {
       if (event.key === "token") {
         setIsLoggedIn(Boolean(localStorage.getItem("token")));
       }
-      if (event.key === "adminSettings") {
-        try {
-          const parsed = event.newValue ? JSON.parse(event.newValue) : null;
-          setShowPriceGros(parsed?.showPriceGros !== false);
-        } catch (err) {
-          setShowPriceGros(true);
-        }
-      }
     };
 
     window.addEventListener("storage", handleStorage);
@@ -169,7 +163,22 @@ function GrosPage() {
   }, [isGrosClient, isLoggedIn, userRole]);
 
 
-  const addToCart = (product) => {
+  const addToCart = async (product) => {
+    try {
+      await api.get(`/produits/${product._id}`);
+    } catch (requestError) {
+      if (requestError.response?.status === 404) {
+        setCartItems((current) => current.filter((item) => item.productId !== product._id));
+        setCartMessageType("error");
+        setCartMessage("Cet article n'est plus disponible et n'a pas été ajouté au panier.");
+        refreshCatalog();
+      } else {
+        setCartMessageType("error");
+        setCartMessage("Impossible de vérifier la disponibilité de cet article.");
+      }
+      return;
+    }
+
     const price = Number(product.prixVenteGros || product.prixVente || 0);
     if (!price) {
       setCartMessageType("error");
@@ -203,7 +212,24 @@ function GrosPage() {
     setCartMessage(`${product.name} ajouté au panier.`);
   };
 
-  const updateCartQuantity = (productId, delta) => {
+  const updateCartQuantity = async (productId, delta) => {
+    if (delta > 0) {
+      try {
+        await api.get(`/produits/${productId}`);
+      } catch (requestError) {
+        if (requestError.response?.status === 404) {
+          setCartItems((current) => current.filter((item) => item.productId !== productId));
+          setCartMessageType("error");
+          setCartMessage("Cet article n'est plus disponible et a été retiré du panier.");
+          refreshCatalog();
+        } else {
+          setCartMessageType("error");
+          setCartMessage("Impossible de vérifier la disponibilité de cet article.");
+        }
+        return;
+      }
+    }
+
     setCartItems((current) =>
       current
         .map((item) => {
@@ -269,6 +295,24 @@ function GrosPage() {
     setCartMessage("Envoi de votre commande...");  
 
     try {
+      const currentCatalog = await refreshCatalog();
+      if (!currentCatalog) {
+        setCartMessageType("error");
+        setCartMessage("Impossible de vérifier la disponibilité des articles. Réessayez.");
+        return;
+      }
+
+      const availableProductIds = new Set(currentCatalog.map((product) => product._id));
+      const unavailableItems = cartItems.filter((item) => !availableProductIds.has(item.productId));
+      if (unavailableItems.length > 0) {
+        setCartItems((current) =>
+          current.filter((item) => availableProductIds.has(item.productId))
+        );
+        setCartMessageType("error");
+        setCartMessage("Un ou plusieurs articles ne sont plus disponibles et ont été retirés du panier.");
+        return;
+      }
+
       await api.post("/orders/client", {
         customerName: wholesaleCustomer.nom.trim(),
         customerEmail: wholesaleCustomer.email.trim(),
@@ -290,7 +334,7 @@ function GrosPage() {
       fetchGrosOrders();
     } catch (err) {
       setCartMessageType("error");
-      setCartMessage(err.message || "Une erreur est survenue pendant la validation.");
+      setCartMessage(err.response?.data?.msg || err.message || "Une erreur est survenue pendant la validation.");
     }
   };
 
@@ -298,6 +342,10 @@ function GrosPage() {
     const quantity = cartItems.reduce((sum, item) => sum + item.quantity, 0);
     const total = cartItems.reduce((sum, item) => sum + item.quantity * item.price, 0);
     return { quantity, total };
+  }, [cartItems]);
+
+  useEffect(() => {
+    saveCartItems(cartItems);
   }, [cartItems]);
 
   const orderStatusLabels = useMemo(
@@ -339,29 +387,55 @@ function GrosPage() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  const refreshCatalog = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const [categoriesRes, productsRes] = await Promise.all([
+        api.get("/categories"),
+        api.get("/produits")
+      ]);
+      const currentProducts = Array.isArray(productsRes.data.produits) ? productsRes.data.produits : [];
+      setCategories(Array.isArray(categoriesRes.data.categories) ? categoriesRes.data.categories : []);
+      setProducts(currentProducts);
+      setCatalogLoaded(true);
+      return currentProducts;
+    } catch (err) {
+      console.error("Erreur chargement catalogue commercial:", err);
+      setError("Impossible de charger le catalogue commercial pour le moment.");
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    const fetchCatalog = async () => {
-      setLoading(true);
-      setError("");
+    refreshCatalog();
+  }, [refreshCatalog]);
 
-      try {
-        const [categoriesRes, productsRes] = await Promise.all([
-          api.get("/categories"),
-          api.get("/produits")
-        ]);
-
-        setCategories(Array.isArray(categoriesRes.data.categories) ? categoriesRes.data.categories : []);
-        setProducts(Array.isArray(productsRes.data.produits) ? productsRes.data.produits : []);
-      } catch (err) {
-        console.error("Erreur chargement catalogue commercial:", err);
-        setError("Impossible de charger le catalogue commercial pour le moment.");
-      } finally {
-        setLoading(false);
+  useEffect(() => {
+    const handleFocus = () => {
+      if (document.visibilityState === "visible") {
+        refreshCatalog();
       }
     };
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [refreshCatalog]);
 
-    fetchCatalog();
-  }, []);
+  useEffect(() => {
+    if (!catalogLoaded) return;
+    const availableProductIds = new Set(products.map((product) => product._id));
+    const hasUnavailableItems = cartItems.some((item) => !availableProductIds.has(item.productId));
+    if (hasUnavailableItems) {
+      setCartItems((current) =>
+        current.filter((item) => availableProductIds.has(item.productId))
+      );
+      setCartMessageType("error");
+      setCartMessage("Un ou plusieurs articles ne sont plus disponibles et ont été retirés du panier.");
+    }
+  }, [catalogLoaded, products, cartItems]);
 
   useEffect(() => {
     fetchCommercialOptions();
@@ -567,7 +641,7 @@ function GrosPage() {
               <ProductCard
                 key={product._id}
                 product={product}
-                showPrice={showPriceGros}
+                showPrice={settings.showPriceGros}
                 wholesale
                 quantity={cartItems.find((item) => item.productId === product._id)?.quantity || 0}
                 onAdd={() => addToCart(product)}

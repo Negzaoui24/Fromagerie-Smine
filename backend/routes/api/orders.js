@@ -1,6 +1,7 @@
 const router = require("express").Router();
 const authMiddleware = require("../../middleware/authMiddleware");
 const Order = require("../../models/Order");
+const Produit = require("../../models/Product");
 const User = require("../../models/User");
 const Notification = require("../../models/Notification");
 const { sendWhatsAppMessage } = require("../../utils/whatsapp");
@@ -21,6 +22,27 @@ const sanitizeOrderItems = (items = []) =>
   }));
 const VALID_ORDER_STATUSES = ["pending", "confirmed", "cancelled"];
 
+const ensureOrderProductsAvailable = async (items) => {
+  const productIds = items.map((item) => String(item?.productId || ""));
+  if (productIds.some((id) => !/^[a-f\d]{24}$/i.test(id))) {
+    const error = new Error("Un ou plusieurs articles sont invalides.");
+    error.status = 400;
+    throw error;
+  }
+
+  const uniqueProductIds = [...new Set(productIds)];
+  const availableProducts = await Produit.find({
+    _id: { $in: uniqueProductIds },
+    isArchived: { $ne: true }
+  }).select("_id").lean();
+
+  if (availableProducts.length !== uniqueProductIds.length) {
+    const error = new Error("Un ou plusieurs articles ne sont plus disponibles.");
+    error.status = 409;
+    throw error;
+  }
+};
+
 const buildOrder = async ({
   customerName,
   customerEmail,
@@ -31,6 +53,8 @@ const buildOrder = async ({
   comment,
   createdById
 }) => {
+  await ensureOrderProductsAvailable(items);
+
   const commercial = await User.findById(commercialId);
   if (!commercial || commercial.role !== "commercial") {
     const error = new Error("Commercial introuvable.");
@@ -156,8 +180,8 @@ router.post("/", authMiddleware, async (req, res) => {
     return res.status(201).json({ status: "ok", order });
   } catch (err) {
     console.error("Erreur creation commande:", err);
-    if (err.status === 404) {
-      return res.status(404).json({ status: "notok", msg: err.message });
+    if (err.status) {
+      return res.status(err.status).json({ status: "notok", msg: err.message });
     }
     return res.status(500).json({ 
       status: "error", 
@@ -187,8 +211,8 @@ router.post("/client", authMiddleware, async (req, res) => {
     return res.status(201).json({ status: "ok", order });
   } catch (err) {
     console.error("Erreur creation commande client gros:", err);
-    if (err.status === 404) {
-      return res.status(404).json({ status: "notok", msg: err.message });
+    if (err.status) {
+      return res.status(err.status).json({ status: "notok", msg: err.message });
     }
     return res.status(500).json({ 
       status: "error", 

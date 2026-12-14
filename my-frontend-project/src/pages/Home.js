@@ -6,11 +6,13 @@ import ProductSearchBar from "../components/ProductSearchBar";
 import CategoryBar from "../components/CategoryBar";
 import ProductCard from "../components/ProductCard";
 import normalizeProductSearchText from "../utils/normalizeProductSearchText";
+import useSettings from "../context/SettingsContext";
 import "./Home.css";
 
 function Home() {
   const location = useLocation();
   const { clientHeroMedia } = useClientHeroMedia();
+  const { settings } = useSettings();
   const [message, setMessage] = useState("");
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
@@ -18,33 +20,8 @@ function Home() {
   const [productSearch, setProductSearch] = useState("");
   const [loadingProducts, setLoadingProducts] = useState(false);
   const token = localStorage.getItem("token");
-  const [showPriceHome, setShowPriceHome] = useState(() => {
-    try {
-      const raw = localStorage.getItem("adminSettings");
-      const parsed = raw ? JSON.parse(raw) : null;
-      return parsed?.showPriceHome !== false;
-    } catch (err) {
-      return true;
-    }
-  });
   const productsSectionRef = useRef(null);
   const contactSectionRef = useRef(null);
-
-  useEffect(() => {
-    const handleStorage = (event) => {
-      if (event.key === "adminSettings") {
-        try {
-          const parsed = event.newValue ? JSON.parse(event.newValue) : null;
-          setShowPriceHome(parsed?.showPriceHome !== false);
-        } catch (err) {
-          setShowPriceHome(true);
-        }
-      }
-    };
-
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
 
   useEffect(() => {
     if (!token) {
@@ -188,7 +165,7 @@ function Home() {
               <ProductCard
                 key={product._id}
                 product={product}
-                showPrice={showPriceHome}
+                showPrice={settings.showPriceHome}
               />
             ))}
           </div>
