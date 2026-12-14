@@ -136,8 +136,8 @@ body {
 }
 
 .social-icon-button {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -148,8 +148,9 @@ body {
   cursor: pointer;
   box-shadow: 0 10px 24px rgba(92, 58, 30, 0.08);
   transition: transform 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 44px;
+  text-decoration: none;
 }
 
 .social-icon-button:hover {
@@ -391,6 +392,10 @@ body {
 
 .gros-navbar-actions .social-links-group {
   order: 2;
+}
+
+.navbar-dropdown-socials {
+  display: none;
 }
 
 .gros-menu-button {

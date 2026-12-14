@@ -33,6 +33,7 @@ function GrosPage() {
       return [];
     }
   });
+  const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [cartMessage, setCartMessage] = useState("");
   const [cartMessageType, setCartMessageType] = useState("success");
   const [wholesaleCustomer, setWholesaleCustomer] = useState({
@@ -348,6 +349,17 @@ function GrosPage() {
     saveCartItems(cartItems);
   }, [cartItems]);
 
+  useEffect(() => {
+    if (!cartDrawerOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setCartDrawerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [cartDrawerOpen]);
+
   const orderStatusLabels = useMemo(
     () => ({
       pending: "En attente",
@@ -536,10 +548,17 @@ function GrosPage() {
           type="button"
           className="commercial-quick-bar-btn"
           onClick={() => scrollToSection("cart")}
+          aria-label={`Ouvrir la section panier, ${cartSummary.quantity} articles`}
         >
           Panier
-          {cartItems.length > 0 && (
-            <span className="commercial-quick-bar-badge">{cartItems.length}</span>
+          {cartSummary.quantity > 0 && (
+            <span
+              className="commercial-quick-bar-badge"
+              aria-live="polite"
+              aria-label={`${cartSummary.quantity} articles sélectionnés`}
+            >
+              {cartSummary.quantity}
+            </span>
           )}
         </button>
         <button
@@ -550,6 +569,128 @@ function GrosPage() {
           Mes demandes
         </button>
       </div>
+
+      {cartSummary.quantity > 0 && (
+        <button
+          type="button"
+          className="commercial-floating-cart"
+          onClick={() => setCartDrawerOpen(true)}
+          aria-label="Voir le panier"
+          title="Voir le panier"
+        >
+          <ShoppingCartIcon />
+          <span
+            className="commercial-floating-cart-badge"
+            aria-live="polite"
+            aria-label={`${cartSummary.quantity} articles sélectionnés`}
+          >
+            {cartSummary.quantity}
+          </span>
+        </button>
+      )}
+
+      {cartDrawerOpen && (
+        <div
+          className="commercial-cart-drawer-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setCartDrawerOpen(false);
+            }
+          }}
+        >
+          <aside
+            className="commercial-cart-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="commercial-cart-drawer-title"
+          >
+            <header className="commercial-cart-drawer-header">
+              <h2 id="commercial-cart-drawer-title">Votre panier</h2>
+              <button
+                type="button"
+                className="commercial-cart-drawer-close"
+                onClick={() => setCartDrawerOpen(false)}
+                aria-label="Fermer le panier"
+              >
+                ×
+              </button>
+            </header>
+
+            {cartItems.length === 0 ? (
+              <p className="commercial-empty-state">Votre panier est vide.</p>
+            ) : (
+              <div className="commercial-cart-drawer-items">
+                {cartItems.map((item) => (
+                  <article key={item.productId} className="commercial-cart-drawer-item">
+                    <div className="commercial-cart-drawer-item-info">
+                      <strong>{item.name}</strong>
+                      <span>
+                        {formatTnd(item.price)} <sup>TND</sup> / {item.unit}
+                      </span>
+                    </div>
+                    <div className="commercial-cart-drawer-item-actions">
+                      <button
+                        type="button"
+                        onClick={() => updateCartQuantity(item.productId, -1)}
+                        aria-label={`Réduire ${item.name}`}
+                      >
+                        −
+                      </button>
+                      <span aria-label={`Quantité : ${item.quantity}`}>{item.quantity}</span>
+                      <button
+                        type="button"
+                        onClick={() => updateCartQuantity(item.productId, 1)}
+                        aria-label={`Augmenter ${item.name}`}
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        className="commercial-cart-drawer-remove"
+                        onClick={() => removeCartItem(item.productId)}
+                        aria-label={`Supprimer ${item.name}`}
+                      >
+                        Supprimer
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+
+            <div className="commercial-cart-drawer-summary">
+              <span>{cartSummary.quantity} article(s)</span>
+              <strong>{formatTnd(cartSummary.total)} <sup>TND</sup></strong>
+            </div>
+            <button
+              type="button"
+              className="commercial-btn commercial-btn-secondary"
+              onClick={() => setCartItems([])}
+              disabled={cartItems.length === 0}
+            >
+              Vider le panier
+            </button>
+            <button
+              type="button"
+              className="commercial-btn commercial-cart-drawer-checkout"
+              onClick={handleCheckout}
+              disabled={!canValidateOrder}
+            >
+              {canValidateOrder ? "Valider la commande" : "Informations manquantes"}
+            </button>
+            {checkoutRequirements.length > 0 && (
+              <p className="commercial-cta-hint">
+                Complétez les informations du panier sur cette page : {checkoutRequirements[0]}
+              </p>
+            )}
+            {cartMessage && (
+              <p className={`commercial-feedback commercial-feedback-${cartMessageType}`} role="status">
+                {cartMessage}
+              </p>
+            )}
+          </aside>
+        </div>
+      )}
 
       <section className="commercial-hero-video">
         {clientHeroMedia?.kind === "video" ? (
@@ -920,6 +1061,17 @@ function GrosPage() {
 
 
     </main>
+  );
+}
+
+function ShoppingCartIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M8 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm8 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-9.7-3.2h10.9c.7 0 1.3-.4 1.5-1l2.2-6.3a.8.8 0 0 0-.8-1.1H6.2L5.6 3.8A1.6 1.6 0 0 0 4 2.6H2.8a.8.8 0 0 0 0 1.6H4l2.4 10.1a1.6 1.6 0 0 0 1.6 1.3Z"
+      />
+    </svg>
   );
 }
 

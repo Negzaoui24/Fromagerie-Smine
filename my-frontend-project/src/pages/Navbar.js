@@ -286,19 +286,19 @@ function Navbar({ space }) {
             <CartIcon />
           </button>
 
-          {/* Icônes réseaux sociaux : toujours visibles (desktop et mobile) */}
           <div className="social-links-group">
             {socialLinks.map((link) => (
-              <button
+              <a
                 key={link.label}
-                type="button"
                 className="social-icon-button"
                 aria-label={link.label}
                 title={link.label}
-                onClick={() => openExternalLink(link.external)}
+                href={link.external}
+                target="_blank"
+                rel="noopener noreferrer"
               >
                 <SocialIcon type={link.type} />
-              </button>
+              </a>
             ))}
           </div>
 
@@ -347,6 +347,23 @@ function Navbar({ space }) {
                 >
                   Login
                 </button>
+              )}
+              {socialLinks.length > 0 && (
+                <div className="social-links-group navbar-dropdown-socials">
+                  {socialLinks.map((link) => (
+                    <a
+                      key={link.label}
+                      className="social-icon-button"
+                      href={link.external}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={link.label}
+                      title={link.label}
+                    >
+                      <SocialIcon type={link.type} />
+                    </a>
+                  ))}
+                </div>
               )}
             </div>
           )}
@@ -442,16 +459,17 @@ function Navbar({ space }) {
         {socialLinks.length > 0 && (
           <div className="social-links-group">
             {socialLinks.map((link) => (
-              <button
+            <a
                 key={link.label}
-                type="button"
                 className="social-icon-button"
                 aria-label={link.label}
                 title={link.label}
-                onClick={() => openExternalLink(link.external)}
+              href={link.external}
+              target="_blank"
+              rel="noopener noreferrer"
               >
                 <SocialIcon type={link.type} />
-              </button>
+            </a>
             ))}
           </div>
         )}
@@ -519,6 +537,23 @@ function Navbar({ space }) {
                     Login
                   </button>
                 )}
+              </div>
+            )}
+            {socialLinks.length > 0 && (
+              <div className="social-links-group navbar-dropdown-socials">
+                {socialLinks.map((link) => (
+                  <a
+                    key={link.label}
+                    className="social-icon-button"
+                    href={link.external}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={link.label}
+                    title={link.label}
+                  >
+                    <SocialIcon type={link.type} />
+                  </a>
+                ))}
               </div>
             )}
           </div>
