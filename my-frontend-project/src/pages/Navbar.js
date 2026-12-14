@@ -61,7 +61,7 @@ function Navbar({ space }) {
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [loadingNotifications, setLoadingNotifications] = useState(false);
   const [notificationError, setNotificationError] = useState("");
-  const whatsappUrl = "https://wa.me/21623463048";
+  const whatsappUrl = "https://wa.me/21654344633";
 
   const currentSpace =
     space ||
