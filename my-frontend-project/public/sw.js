@@ -9,8 +9,19 @@ const PRECACHE_URLS = [
   "/favicon.ico"
 ];
 
+const getApiPath = (pathname) =>
+  pathname.startsWith("/api/") ? pathname.slice(4) : pathname;
+
 const isApiRequest = (url) => {
-  return ["/users", "/categories", "/subcategories", "/produits", "/commercial-clients", "/orders", "/notifications", "/push", "/stripe", "/settings"].some((path) => url.pathname.startsWith(path));
+  const pathname = getApiPath(url.pathname);
+  return ["users", "categories", "subcategories", "produits", "commercial-clients", "orders", "notifications", "push", "stripe", "settings"]
+    .some((path) => pathname === `/${path}` || pathname.startsWith(`/${path}/`));
+};
+
+const isUncachedApiRequest = (url) => {
+  const pathname = getApiPath(url.pathname);
+  return ["/produits", "/settings"]
+    .some((path) => pathname === path || pathname.startsWith(`${path}/`));
 };
 
 const isStaticAsset = (url) => {
@@ -66,13 +77,24 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) =>
-      Promise.all(
-        cacheNames
-          .filter((name) => name !== CACHE_NAME && name !== API_CACHE)
-          .map((name) => caches.delete(name))
+    Promise.all([
+      caches.keys().then((cacheNames) =>
+        Promise.all(
+          cacheNames
+            .filter((name) => name !== CACHE_NAME && name !== API_CACHE)
+            .map((name) => caches.delete(name))
+        )
+      ),
+      caches.open(API_CACHE).then((cache) =>
+        cache.keys().then((requests) =>
+          Promise.all(
+            requests
+              .filter((request) => isUncachedApiRequest(new URL(request.url)))
+              .map((request) => cache.delete(request))
+          )
+        )
       )
-    )
+    ])
   );
   self.clients.claim();
 });
@@ -89,6 +111,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  if (isApiRequest(url)) {
+    if (isUncachedApiRequest(url)) {
+      return;
+    }
+    event.respondWith(networkFirst(request, API_CACHE));
+    return;
+  }
+
   if (request.headers.get("accept")?.includes("text/html")) {
     event.respondWith(networkFirst(request));
     return;
@@ -96,11 +126,6 @@ self.addEventListener("fetch", (event) => {
 
   if (isStaticAsset(url)) {
     event.respondWith(cacheFirst(request));
-    return;
-  }
-
-  if (isApiRequest(url)) {
-    event.respondWith(networkFirst(request, API_CACHE));
     return;
   }
 

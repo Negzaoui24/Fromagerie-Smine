@@ -1,7 +1,8 @@
 const mongoose = require('mongoose');
 
 const ProduitSchema = new mongoose.Schema({
-  name: { type: String, required: true },
+  name: { type: String, required: true, trim: true },
+  clientRequestId: { type: String },
   description: { type: String, default: "" },
   quantite: { type: Number, default: 0 },
   prixAchat: { type: Number, default: 0 },
@@ -42,5 +43,17 @@ const ProduitSchema = new mongoose.Schema({
 
   images: [{ type: String }]
 }, { timestamps: true });
+
+ProduitSchema.pre('validate', function () {
+  if (typeof this.name === 'string') {
+    this.name = this.name.trim().replace(/\s+/g, ' ');
+  }
+});
+
+ProduitSchema.index(
+  { name: 1 },
+  { unique: true, collation: { locale: 'fr', strength: 2 } }
+);
+ProduitSchema.index({ clientRequestId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Produit', ProduitSchema);

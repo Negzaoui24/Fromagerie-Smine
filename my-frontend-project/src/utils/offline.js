@@ -2,6 +2,15 @@ const OFFLINE_ACTIONS_KEY = "fromagerieSmineOfflineActions";
 const OFFLINE_CACHE_PREFIX = "fromagerieSmineCache";
 const CART_STORAGE_KEY = "fromagerieSmineCartItems";
 
+const isProductOrSettingsWrite = (action) => {
+  const method = String(action.method || "POST").toUpperCase();
+  const url = new URL(action.url, window.location.origin);
+  const pathname = url.pathname.startsWith("/api/") ? url.pathname.slice(4) : url.pathname;
+  return method !== "GET" &&
+    ["/produits", "/settings"]
+      .some((path) => pathname === path || pathname.startsWith(`${path}/`));
+};
+
 const safeJSONParse = (value) => {
   try {
     return JSON.parse(value);
@@ -20,6 +29,10 @@ const setOfflineActions = (actions) => {
 };
 
 export const enqueueOfflineAction = async (action) => {
+  if (isProductOrSettingsWrite(action)) {
+    throw new Error("Les modifications des produits et paramètres ne peuvent pas être mises en file hors ligne.");
+  }
+
   const current = getOfflineActions();
   const next = [...current, { ...action, queuedAt: new Date().toISOString() }];
   setOfflineActions(next);
@@ -49,6 +62,11 @@ export const flushOfflineActions = async () => {
   const remaining = [];
 
   for (const action of actions) {
+    if (isProductOrSettingsWrite(action)) {
+      remaining.push(action);
+      continue;
+    }
+
     try {
       const token = localStorage.getItem("token");
       const headers = {

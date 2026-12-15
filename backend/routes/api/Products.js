@@ -237,7 +237,26 @@ router.put("/reorder", authMiddleware, adminOnly, async (req, res) => {
 });
 
 router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async (req, res) => {
+  const requestIdHeader = req.get("Idempotency-Key");
+  const requestIdBody = req.body?.clientRequestId;
+  const clientRequestId = typeof requestIdHeader === "string" && requestIdHeader.trim()
+    ? requestIdHeader.trim()
+    : typeof requestIdBody === "string" && requestIdBody.trim()
+      ? requestIdBody.trim()
+      : undefined;
+
   try {
+    if (clientRequestId) {
+      const existingByRequestId = await Produit.findOne({ clientRequestId });
+      if (existingByRequestId) {
+        return res.status(200).json({
+          status: "ok",
+          msg: "Produit déjà ajouté.",
+          produit: existingByRequestId
+        });
+      }
+    }
+
     const {
       name,
       description,
@@ -248,7 +267,7 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
       categorie,
       sousCategorie
     } = req.body || {};
-    const nameValue = typeof name === "string" ? name.trim() : "";
+    const nameValue = typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
     const descriptionValue = typeof description === "string" ? description : "";
     const categorieValue = typeof categorie === "string" ? categorie.trim() : "";
     const sousCategorieValue = typeof sousCategorie === "string" && sousCategorie.trim()
@@ -350,6 +369,7 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
 
     const newProduit = new Produit({
       name: nameValue,
+      ...(clientRequestId && { clientRequestId }),
       description: descriptionValue,
       quantite: quantiteValue,
       prixAchat: prixAchatValue,
@@ -375,6 +395,22 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
     });
   } catch (err) {
     console.error("Erreur complète lors de l'ajout du produit:", err);
+    if (err.code === 11000) {
+      if (clientRequestId) {
+        const existingByRequestId = await Produit.findOne({ clientRequestId });
+        if (existingByRequestId) {
+          return res.status(200).json({
+            status: "ok",
+            msg: "Produit déjà ajouté.",
+            produit: existingByRequestId
+          });
+        }
+      }
+      return res.status(409).json({
+        status: "notok",
+        msg: "Un produit avec ce nom existe déjà"
+      });
+    }
     res.status(500).json({
       status: "error",
       msg: "Erreur serveur lors de l'ajout du produit",
@@ -501,7 +537,9 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
     }
 
     const updateData = {
-      ...(name !== undefined && { name }),
+      ...(name !== undefined && {
+        name: typeof name === "string" ? name.trim().replace(/\s+/g, " ") : name
+      }),
       ...(description !== undefined && { description }),
       ...(quantite !== undefined && { quantite: Number(quantite) }),
       ...(prixAchat !== undefined && { prixAchat: Number(prixAchat) }),
@@ -519,23 +557,13 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
       return res.status(404).json({ status: "notok", msg: "Produit non trouve" });
     }
 
+    const previousImages = existingProduit.images || [];
     if (req.files && req.files.length > 0) {
       if (IS_VERCEL && !cloudinaryReady) {
         return res.status(500).json({
           status: "error",
           msg: "Upload d'images impossible: Cloudinary n'est pas configuré (obligatoire sur Vercel)."
         });
-      }
-
-      if (existingProduit.images?.length) {
-        await Promise.all(
-          existingProduit.images.map(async (image) => {
-            if (image.startsWith("http")) {
-              return destroyImage(image);
-            }
-            return deleteLocalImage(image);
-          })
-        );
       }
 
       updateData.images = await Promise.all(
@@ -557,11 +585,22 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
     const updatedProduit = await Produit.findByIdAndUpdate(
       req.params.id,
       { $set: updateData },
-      { new: true }
+      { new: true, runValidators: true }
     );
 
     if (!updatedProduit) {
       return res.status(404).json({ status: "notok", msg: "Produit non trouve" });
+    }
+
+    if (req.files && req.files.length > 0 && previousImages.length) {
+      await Promise.all(
+        previousImages.map(async (image) => {
+          if (image.startsWith("http")) {
+            return destroyImage(image);
+          }
+          return deleteLocalImage(image);
+        })
+      );
     }
 
     res.status(200).json({
@@ -571,6 +610,12 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
     });
   } catch (err) {
     console.error("Erreur modification produit:", err);
+    if (err.code === 11000) {
+      return res.status(409).json({
+        status: "notok",
+        msg: "Un produit avec ce nom existe déjà"
+      });
+    }
     res.status(500).json({ status: "error", msg: "Erreur lors de la modification" });
   }
 });

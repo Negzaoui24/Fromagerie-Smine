@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useEffect } from "react";
+import React, { useCallback, useState, useEffect, useRef } from "react";
 import {
   Container,
   TextField,
@@ -43,6 +43,24 @@ import useSettings from "../context/SettingsContext";
 import "./ProductManager.css";
 
 const API_URL = buildApiUrl("/produits");
+const createIdempotencyKey = () =>
+  window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+const createEmptyProductForm = () => ({
+  name: "",
+  description: "",
+  quantite: "",
+  prixAchat: "",
+  prixVente: "",
+  unite: "",
+  categorieId: "",
+  sousCategorieId: "",
+  images: [],
+  venteParGros: false,
+  prixVenteGros: "",
+  uniteGros: ""
+});
 
 const ProductManager = () => {
   const { settings } = useSettings();
@@ -92,6 +110,9 @@ const ProductManager = () => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const [dragActive, setDragActive] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
+  const addSubmissionLock = useRef(false);
+  const idempotencyKey = useRef(createIdempotencyKey());
 
   const requireAllProductFields = settings.requireAllProductFields;
 
@@ -347,6 +368,7 @@ const ProductManager = () => {
   // Ajouter produit (POST /products/add)
   const handleAdd = async (e) => {
     e.preventDefault();
+    if (addSubmissionLock.current) return;
     if (!form.name || !form.name.trim()) {
       setMessage({ text: "Le nom du produit est obligatoire.", type: "error" });
       return;
@@ -386,6 +408,8 @@ const ProductManager = () => {
       return;
     }
 
+    addSubmissionLock.current = true;
+    setIsAdding(true);
     try {
       const categorieId = form.categorieId;
 
@@ -408,25 +432,17 @@ const ProductManager = () => {
         formData.append('images', image);
       });
 
-      const response = await api.post(`${API_URL}/add`, formData);
+      const response = await api.post(`${API_URL}/add`, formData, {
+        headers: { "Idempotency-Key": idempotencyKey.current }
+      });
       const data = response.data;
       console.log("Réponse du serveur (add):", data);
       
           if (data.status === "ok") {
         setMessage({ text: "Produit ajouté avec succès", type: "success" });
-        setForm({
-          name: "",
-          description: "",
-          quantite: "",
-          prixAchat: "",
-          prixVente: "",
-          unite: "",
-          categorieId: "",
-          images: [],
-          venteParGros: false,
-          prixVenteGros: "",
-          uniteGros: ""
-        });
+        setForm(createEmptyProductForm());
+        setFormErrors({});
+        idempotencyKey.current = createIdempotencyKey();
         setShowAddForm(false);
         await fetchProducts();
       } else {
@@ -434,7 +450,15 @@ const ProductManager = () => {
       }
     } catch (err) {
       console.error("Erreur add:", err);
-      setMessage({ text: err.response?.data?.msg || "Erreur lors de l'ajout", type: "error" });
+      setMessage({
+        text: err.response?.status === 409
+          ? "Un produit avec ce nom existe déjà"
+          : err.response?.data?.msg || "Erreur lors de l'ajout",
+        type: "error"
+      });
+    } finally {
+      addSubmissionLock.current = false;
+      setIsAdding(false);
     }
   };
 
@@ -710,12 +734,15 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
           variant="contained"
           color="primary"
           onClick={() => {
+            if (isAdding || addSubmissionLock.current) return;
             const nextShowAddForm = !showAddForm;
             if (nextShowAddForm) {
               setFormErrors({});
+              idempotencyKey.current = createIdempotencyKey();
             }
             setShowAddForm(nextShowAddForm);
           }}
+          disabled={isAdding}
         >
           {showAddForm ? "Masquer le formulaire" : "Ajouter un produit"}
         </Button>
@@ -1282,6 +1309,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               variant="outlined"
               fullWidth={isMobile}
               onClick={() => setShowAddForm(false)}
+              disabled={isAdding}
             >
               Annuler
             </Button>
@@ -1289,11 +1317,12 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               variant="contained"
               color="primary"
               type="submit"
+              disabled={isAdding}
               fullWidth={isMobile}
               size={isMobile ? "large" : "medium"}
               sx={{ minHeight: isMobile ? 48 : "auto" }}
             >
-              ✓ Ajouter le produit
+              {isAdding ? "Enregistrement..." : "✓ Ajouter le produit"}
             </Button>
           </Box>
         </Box>

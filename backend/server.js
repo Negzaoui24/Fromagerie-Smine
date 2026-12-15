@@ -36,7 +36,7 @@ app.use(
     origin: allowedOrigins,
     credentials: true,
     methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"]
+    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"]
   })
 );
 
@@ -69,8 +69,14 @@ const connectToDatabase = async () => {
     cached.promise = mongoose.connect(mongo_url, {
       serverSelectionTimeoutMS: 5000,
     }).then((mongooseInstance) => {
-      console.log("MongoDB connected...");
-      return mongooseInstance;
+      const Produit = require("./models/Product");
+      return Produit.collection.createIndex(
+        { clientRequestId: 1 },
+        { unique: true, sparse: true }
+      ).then(() => {
+        console.log("MongoDB connected...");
+        return mongooseInstance;
+      });
     });
   }
   try {
