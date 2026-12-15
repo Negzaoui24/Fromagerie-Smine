@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from "react";
 import api, { buildApiUrl } from "../api";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import "./Auth.css";
 
 const Register = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
     username: "",
     email: "",
@@ -66,13 +67,41 @@ const Register = () => {
     setMessage("");
 
     try {
-      await api.post(
+      const response = await api.post(
         buildApiUrl("/users/register"),
         formData,
         { skipAuth: true }
       );
+      if (response.status === 202 || response.data?.status === "pending") {
+        localStorage.removeItem("token");
+        setMessageType("success");
+        setMessage(
+          response.data?.message ||
+          response.data?.msg ||
+          "Votre demande a été envoyée. Vous pourrez vous connecter après validation par l'administrateur."
+        );
+        return;
+      }
+
+      const user = response.data?.user;
+      const token = response.data?.token;
+      if (!token) {
+        throw new Error("Inscription réussie, mais aucun jeton de connexion n'a été reçu.");
+      }
+
+      const role = user?.role || "user";
+      localStorage.setItem("token", token);
+      localStorage.setItem("name", user?.username || formData.username);
+      localStorage.setItem("email", user?.email || formData.email);
+      localStorage.setItem("role", role);
       setMessageType("success");
-      setMessage("Votre demande est en attente de validation par l'administrateur.");
+      setMessage("Inscription réussie. Redirection en cours...");
+      const redirectPath = ["admin", "super_admin", "superviseur"].includes(role)
+        ? "/admin/dashboard"
+        : role === "commercial"
+          ? "/commercial"
+          : "/gros";
+      setTimeout(() => navigate(redirectPath), 500);
     } catch (error) {
       setMessageType("error");
       setMessage(error.response?.data?.msg || "Une erreur est survenue");

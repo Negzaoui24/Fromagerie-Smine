@@ -51,6 +51,12 @@ const panels = [
     description: "Affichez tous vos utilisateurs, leurs roles et interventions."
   },
   {
+    id: "accounts",
+    label: "Demandes de comptes",
+    title: "Demandes de comptes en attente",
+    description: "Approuvez ou refusez les nouvelles demandes de compte."
+  },
+  {
     id: "orders",
     label: "Commandes",
     title: "Suivi des commandes",
@@ -109,6 +115,11 @@ function AdminDashboard() {
   const [usersLoading, setUsersLoading] = useState(false);
   const [usersError, setUsersError] = useState("");
   const [userFeedback, setUserFeedback] = useState({ text: "", type: "" });
+  const [pendingAccounts, setPendingAccounts] = useState([]);
+  const [pendingAccountsLoading, setPendingAccountsLoading] = useState(false);
+  const [pendingAccountsError, setPendingAccountsError] = useState("");
+  const [pendingAccountsFeedback, setPendingAccountsFeedback] = useState({ text: "", type: "" });
+  const [pendingAccountActionId, setPendingAccountActionId] = useState(null);
   const [editingUserId, setEditingUserId] = useState(null);
   const [showAdminForm, setShowAdminForm] = useState(false);
   const [editUserForm, setEditUserForm] = useState({
@@ -154,10 +165,13 @@ function AdminDashboard() {
     if (panelParam === "users" && canViewUsers) {
       setActivePanel("users");
     }
+    if (panelParam === "accounts" && canCreateAdmin) {
+      setActivePanel("accounts");
+    }
     if (orderIdParam) {
       setHighlightOrderId(orderIdParam);
     }
-  }, [searchParams, canViewOrders, canViewUsers]);
+  }, [searchParams, canViewOrders, canViewUsers, canCreateAdmin]);
 
   useEffect(() => {
     if (!canCreateAdmin) {
@@ -283,6 +297,7 @@ function AdminDashboard() {
         showPriceHome: adminSettings.showPriceHome,
         showPriceGros: adminSettings.showPriceGros,
         requireAllProductFields: adminSettings.requireAllProductFields,
+        accountCreationMode: adminSettings.accountCreationMode,
       };
       const savedSettings = await saveSettings(nextSettings);
       setAdminSettings(savedSettings);
@@ -369,6 +384,23 @@ function AdminDashboard() {
     }
   }, [canViewUsers]);
 
+  const fetchPendingAccounts = useCallback(async () => {
+    if (!canCreateAdmin) {
+      return;
+    }
+
+    setPendingAccountsLoading(true);
+    setPendingAccountsError("");
+    try {
+      const response = await api.get(buildApiUrl("/users/pending"));
+      setPendingAccounts(Array.isArray(response.data.users) ? response.data.users : []);
+    } catch (error) {
+      setPendingAccountsError(error.response?.data?.msg || "Impossible de charger les demandes de comptes.");
+    } finally {
+      setPendingAccountsLoading(false);
+    }
+  }, [canCreateAdmin]);
+
   const fetchCommercials = useCallback(async () => {
     if (!canCreateAdmin && !isSuperviseur) {
       return;
@@ -417,6 +449,16 @@ function AdminDashboard() {
       fetchUsers();
     }
   }, [activePanel, fetchUsers]);
+
+  useEffect(() => {
+    if (!canCreateAdmin) {
+      return undefined;
+    }
+
+    fetchPendingAccounts();
+    const intervalId = window.setInterval(fetchPendingAccounts, 30000);
+    return () => window.clearInterval(intervalId);
+  }, [canCreateAdmin, fetchPendingAccounts]);
 
   useEffect(() => {
     if (activePanel === "orders") {
@@ -499,6 +541,7 @@ function AdminDashboard() {
         }
       });
       setUsers((current) => current.filter((user) => user._id !== userId));
+      setPendingAccounts((current) => current.filter((user) => user._id !== userId));
       setUserFeedback({
         text: "Utilisateur supprime.",
         type: "success"
@@ -512,34 +555,49 @@ function AdminDashboard() {
   };
 
   const handleUpdateUserStatus = async (userId, status) => {
-    if (!userId || !["pending", "approved", "rejected"].includes(status)) {
+    if (!userId || !["approved", "rejected"].includes(status)) {
       return;
     }
 
+    const targetUser = pendingAccounts.find((user) => user._id === userId) ||
+      users.find((user) => user._id === userId);
+    if (
+      status === "rejected" &&
+      !window.confirm(`Refuser la demande de ${targetUser?.username || "cet utilisateur"} ?`)
+    ) {
+      return;
+    }
+
+    setPendingAccountActionId(userId);
     setUserFeedback({ text: "", type: "" });
+    setPendingAccountsFeedback({ text: "", type: "" });
     try {
-      const response = await api.put(
-        buildApiUrl(`/users/${userId}`),
-        { accountStatus: status },
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token") || ""}`
-          }
-        }
-      );
+      const action = status === "approved" ? "approve" : "reject";
+      const response = await api.patch(buildApiUrl(`/users/${userId}/${action}`));
       const updatedUser = response.data.user;
       setUsers((current) =>
         current.map((user) => (user._id === updatedUser._id ? updatedUser : user))
+      );
+      setPendingAccounts((current) =>
+        current.filter((user) => user._id !== updatedUser._id)
       );
       setUserFeedback({
         text: response.data.msg || "Statut utilisateur mis a jour.",
         type: "success"
       });
+      setPendingAccountsFeedback({
+        text: response.data.msg || "Statut utilisateur mis a jour.",
+        type: "success"
+      });
     } catch (error) {
+      const errorMessage = error.response?.data?.msg || "Impossible de mettre à jour le statut utilisateur.";
       setUserFeedback({
-        text: error.response?.data?.msg || "Impossible de mettre à jour le statut utilisateur.",
+        text: errorMessage,
         type: "error"
       });
+      setPendingAccountsFeedback({ text: errorMessage, type: "error" });
+    } finally {
+      setPendingAccountActionId(null);
     }
   };
 
@@ -765,6 +823,60 @@ function AdminDashboard() {
       );
     }
 
+    if (activePanel === "accounts") {
+      return (
+        <div className="admin-simple-card admin-users-card">
+          {pendingAccountsError && (
+            <p className="admin-feedback admin-feedback-error">{pendingAccountsError}</p>
+          )}
+          {pendingAccountsLoading ? (
+            <div className="admin-empty-state">
+              <p>Chargement des demandes de comptes...</p>
+            </div>
+          ) : pendingAccounts.length === 0 ? (
+            <div className="admin-empty-state">
+              <p>Aucune demande de compte en attente.</p>
+            </div>
+          ) : (
+            <div className="admin-users-table">
+              {pendingAccounts.map((user) => (
+                <div key={user._id} className="admin-users-row">
+                  <div className="admin-users-info">
+                    <strong>{user.username}</strong>
+                    <span>{user.email || user.phone || "Coordonnées non renseignées"}</span>
+                    <span>
+                      Demande reçue : {user.createdAt ? new Date(user.createdAt).toLocaleString() : "Date indisponible"}
+                    </span>
+                  </div>
+                  <div className="admin-users-actions">
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateUserStatus(user._id, "approved")}
+                      disabled={pendingAccountActionId === user._id}
+                    >
+                      {pendingAccountActionId === user._id ? "Traitement..." : "Approuver"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateUserStatus(user._id, "rejected")}
+                      disabled={pendingAccountActionId === user._id}
+                    >
+                      Refuser
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {pendingAccountsFeedback.text && (
+            <p className={`admin-feedback admin-feedback-${pendingAccountsFeedback.type}`}>
+              {pendingAccountsFeedback.text}
+            </p>
+          )}
+        </div>
+      );
+    }
+
     if (activePanel === "settings") {
       return (
         <div className="admin-simple-card">
@@ -815,6 +927,40 @@ function AdminDashboard() {
                 />
                 <span>Exiger tous les champs lors de la création de produits</span>
               </label>
+            </div>
+
+            <div className="admin-form-field">
+              <span>Création des comptes</span>
+              <label className="admin-radio-option">
+                <input
+                  type="radio"
+                  name="accountCreationMode"
+                  value="simple"
+                  checked={adminSettings.accountCreationMode === "simple"}
+                  onChange={() =>
+                    setAdminSettings({ ...adminSettings, accountCreationMode: "simple" })
+                  }
+                />
+                <span>Création de compte simple</span>
+              </label>
+              <small className="admin-hint">
+                Les nouveaux comptes sont activés immédiatement après leur inscription.
+              </small>
+              <label className="admin-radio-option">
+                <input
+                  type="radio"
+                  name="accountCreationMode"
+                  value="approval"
+                  checked={adminSettings.accountCreationMode === "approval"}
+                  onChange={() =>
+                    setAdminSettings({ ...adminSettings, accountCreationMode: "approval" })
+                  }
+                />
+                <span>Création de compte avec acceptation de l'admin</span>
+              </label>
+              <small className="admin-hint">
+                Les nouveaux comptes restent en attente jusqu'à leur approbation par un administrateur.
+              </small>
             </div>
 
             <button type="submit" className="admin-primary-button" disabled={settingsLoading || isSavingSettings}>
@@ -884,7 +1030,7 @@ function AdminDashboard() {
 
     if (activePanel === "users") {
       const orderedUsers = [...users].sort(
-        (left, right) => Number(right.accountStatus === "pending") - Number(left.accountStatus === "pending")
+        (left, right) => Number(right.status === "pending") - Number(left.status === "pending")
       );
 
       return (
@@ -943,8 +1089,8 @@ function AdminDashboard() {
                   ) : isSuperviseur ? (
                     <div className="admin-users-info">
                       <strong>{user.username}</strong>
-                      <span className={`admin-users-status admin-users-status-${user.accountStatus || "approved"}`}>
-                        {user.accountStatus === "pending" ? "En attente" : user.accountStatus || "approved"}
+                      <span className={`admin-users-status admin-users-status-${user.status || "approved"}`}>
+                        {user.status === "pending" ? "En attente" : user.status === "rejected" ? "Refusé" : "Approuvé"}
                       </span>
                     </div>
                   ) : (
@@ -952,8 +1098,8 @@ function AdminDashboard() {
                       <strong>{user.username}</strong>
                       <span>{user.email}</span>
                       <span className="admin-users-role">{user.role}</span>
-                      <span className={`admin-users-status admin-users-status-${user.accountStatus || 'approved'}`}>
-                        {user.accountStatus === "pending" ? "En attente" : user.accountStatus || "approved"}
+                      <span className={`admin-users-status admin-users-status-${user.status || "approved"}`}>
+                        {user.status === "pending" ? "En attente" : user.status === "rejected" ? "Refusé" : "Approuvé"}
                       </span>
                       <span className="admin-users-fiscal">
                         Matricule fiscale: {user.fiscalId || "-"}
@@ -976,7 +1122,7 @@ function AdminDashboard() {
                         </>
                       ) : (
                         <>
-                          {user.accountStatus === "pending" && (
+                          {user.status === "pending" && (
                             <>
                               <button type="button" onClick={() => handleUpdateUserStatus(user._id, "approved")}>Approuver</button>
                               <button type="button" onClick={() => handleUpdateUserStatus(user._id, "rejected")}>Refuser</button>
@@ -1200,7 +1346,12 @@ function AdminDashboard() {
                 className={`admin-action-button${activePanel === panel.id ? " is-active" : ""}`}
                 onClick={() => setActivePanel(panel.id)}
               >
-                <strong>{panel.label}</strong>
+                <strong>
+                  {panel.label}
+                  {panel.id === "accounts" && pendingAccounts.length > 0 && (
+                    <span className="admin-action-badge">{pendingAccounts.length}</span>
+                  )}
+                </strong>
                 <span>{panel.description}</span>
               </button>
             ))}

@@ -21,17 +21,19 @@ async function run() {
     return;
   }
 
-  const previousStatus = user.accountStatus;
+  const previousStatus = user.status || "approved";
   const previousRole = user.role;
 
   user.accountStatus = "approved";
+  user.status = "approved";
+  user.approvedAt = new Date();
   user.role = "admin";
   await user.save();
 
   console.log(`Utilisateur mis à jour:`);
   console.log(`- email: ${user.email}`);
   console.log(`- ancien role: ${previousRole} -> nouveau role: ${user.role}`);
-  console.log(`- ancien statut: ${previousStatus} -> nouveau statut: ${user.accountStatus}`);
+  console.log(`- ancien statut: ${previousStatus} -> nouveau statut: ${user.status}`);
 
   await mongoose.disconnect();
   process.exit(0);

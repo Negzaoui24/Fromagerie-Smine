@@ -43,6 +43,9 @@ const GrosLogin = () => {
       navigate("/gros");
     } catch (error) {
       setMessageType("error");
+      if (error.response?.status === 403) {
+        localStorage.removeItem("token");
+      }
       const serverMsg = error.response?.data?.msg || error.response?.data?.message;
       setMessage(serverMsg || error.message || "Erreur lors de la connexion.");
     } finally {
