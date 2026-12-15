@@ -2,7 +2,6 @@ const mongoose = require('mongoose');
 
 const ProduitSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
-  clientRequestId: { type: String },
   description: { type: String, default: "" },
   quantite: { type: Number, default: 0 },
   prixAchat: { type: Number, default: 0 },
@@ -54,6 +53,5 @@ ProduitSchema.index(
   { name: 1 },
   { unique: true, collation: { locale: 'fr', strength: 2 } }
 );
-ProduitSchema.index({ clientRequestId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Produit', ProduitSchema);

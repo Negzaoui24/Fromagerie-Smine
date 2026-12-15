@@ -24,7 +24,8 @@ mongoose.connect(mongo_url).then(async () => {
     }
     
     // Get or create products
-    let product1 = await Produit.findOne({ name: 'Fromage Blanc' });
+    let product1 = await Produit.findOne({ name: 'Fromage Blanc' })
+      .collation({ locale: 'fr', strength: 2 });
     if (!product1) {
       product1 = new Produit({
         name: 'Fromage Blanc',
@@ -45,7 +46,8 @@ mongoose.connect(mongo_url).then(async () => {
       console.log('✓ Product 1 found:', product1._id);
     }
     
-    let product2 = await Produit.findOne({ name: 'Fromage Mozzarella' });
+    let product2 = await Produit.findOne({ name: 'Fromage Mozzarella' })
+      .collation({ locale: 'fr', strength: 2 });
     if (!product2) {
       product2 = new Produit({
         name: 'Fromage Mozzarella',

@@ -11,6 +11,10 @@ const adminOnly = require("../../middleware/adminOnly");
 const upload = multer({ storage: multer.memoryStorage() });
 const LOCAL_UPLOAD_DIR = path.join(__dirname, "../../uploads/products");
 const IS_VERCEL = Boolean(process.env.VERCEL);
+const DUPLICATE_PRODUCT_NAME_MESSAGE = "Un produit avec ce nom existe déjà";
+
+const normalizeProductName = (name) =>
+  typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
 
 const parseBoolean = (value) => {
   if (value === undefined || value === null) return undefined;
@@ -237,26 +241,7 @@ router.put("/reorder", authMiddleware, adminOnly, async (req, res) => {
 });
 
 router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async (req, res) => {
-  const requestIdHeader = req.get("Idempotency-Key");
-  const requestIdBody = req.body?.clientRequestId;
-  const clientRequestId = typeof requestIdHeader === "string" && requestIdHeader.trim()
-    ? requestIdHeader.trim()
-    : typeof requestIdBody === "string" && requestIdBody.trim()
-      ? requestIdBody.trim()
-      : undefined;
-
   try {
-    if (clientRequestId) {
-      const existingByRequestId = await Produit.findOne({ clientRequestId });
-      if (existingByRequestId) {
-        return res.status(200).json({
-          status: "ok",
-          msg: "Produit déjà ajouté.",
-          produit: existingByRequestId
-        });
-      }
-    }
-
     const {
       name,
       description,
@@ -267,7 +252,7 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
       categorie,
       sousCategorie
     } = req.body || {};
-    const nameValue = typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
+    const nameValue = normalizeProductName(name);
     const descriptionValue = typeof description === "string" ? description : "";
     const categorieValue = typeof categorie === "string" ? categorie.trim() : "";
     const sousCategorieValue = typeof sousCategorie === "string" && sousCategorie.trim()
@@ -288,6 +273,12 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
     const prixVenteValue = prixVente !== undefined && prixVente !== "" ? Number(prixVente) : NaN;
     if (!nameValue) {
       return res.status(400).json({ status: "notok", msg: "Le nom du produit est requis." });
+    }
+
+    const existingName = await Produit.findOne({ name: nameValue })
+      .collation({ locale: "fr", strength: 2 });
+    if (existingName) {
+      return res.status(409).json({ message: DUPLICATE_PRODUCT_NAME_MESSAGE });
     }
 
     if (!categorieValue) {
@@ -369,7 +360,6 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
 
     const newProduit = new Produit({
       name: nameValue,
-      ...(clientRequestId && { clientRequestId }),
       description: descriptionValue,
       quantite: quantiteValue,
       prixAchat: prixAchatValue,
@@ -396,20 +386,7 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
   } catch (err) {
     console.error("Erreur complète lors de l'ajout du produit:", err);
     if (err.code === 11000) {
-      if (clientRequestId) {
-        const existingByRequestId = await Produit.findOne({ clientRequestId });
-        if (existingByRequestId) {
-          return res.status(200).json({
-            status: "ok",
-            msg: "Produit déjà ajouté.",
-            produit: existingByRequestId
-          });
-        }
-      }
-      return res.status(409).json({
-        status: "notok",
-        msg: "Un produit avec ce nom existe déjà"
-      });
+      return res.status(409).json({ message: DUPLICATE_PRODUCT_NAME_MESSAGE });
     }
     res.status(500).json({
       status: "error",
@@ -519,6 +496,7 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
 
   try {
     const { name, description, quantite, prixAchat, prixVente, unite, categorie, sousCategorie } = req.body;
+    const normalizedName = name === undefined ? undefined : normalizeProductName(name);
     const venteParGros = parseBoolean(req.body.venteParGros);
     const prixVenteGros =
       req.body.prixVenteGros !== undefined && req.body.prixVenteGros !== ""
@@ -537,9 +515,7 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
     }
 
     const updateData = {
-      ...(name !== undefined && {
-        name: typeof name === "string" ? name.trim().replace(/\s+/g, " ") : name
-      }),
+      ...(normalizedName !== undefined && { name: normalizedName }),
       ...(description !== undefined && { description }),
       ...(quantite !== undefined && { quantite: Number(quantite) }),
       ...(prixAchat !== undefined && { prixAchat: Number(prixAchat) }),
@@ -555,6 +531,20 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
     const existingProduit = await Produit.findById(req.params.id);
     if (!existingProduit) {
       return res.status(404).json({ status: "notok", msg: "Produit non trouve" });
+    }
+
+    if (normalizedName !== undefined) {
+      if (!normalizedName) {
+        return res.status(400).json({ message: "Le nom du produit est requis." });
+      }
+
+      const existingName = await Produit.findOne({
+        name: normalizedName,
+        _id: { $ne: req.params.id }
+      }).collation({ locale: "fr", strength: 2 });
+      if (existingName) {
+        return res.status(409).json({ message: DUPLICATE_PRODUCT_NAME_MESSAGE });
+      }
     }
 
     const previousImages = existingProduit.images || [];
@@ -611,10 +601,7 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
   } catch (err) {
     console.error("Erreur modification produit:", err);
     if (err.code === 11000) {
-      return res.status(409).json({
-        status: "notok",
-        msg: "Un produit avec ce nom existe déjà"
-      });
+      return res.status(409).json({ message: DUPLICATE_PRODUCT_NAME_MESSAGE });
     }
     res.status(500).json({ status: "error", msg: "Erreur lors de la modification" });
   }

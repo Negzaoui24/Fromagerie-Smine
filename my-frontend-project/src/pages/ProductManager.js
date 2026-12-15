@@ -43,24 +43,6 @@ import useSettings from "../context/SettingsContext";
 import "./ProductManager.css";
 
 const API_URL = buildApiUrl("/produits");
-const createIdempotencyKey = () =>
-  window.crypto?.randomUUID
-    ? window.crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
-const createEmptyProductForm = () => ({
-  name: "",
-  description: "",
-  quantite: "",
-  prixAchat: "",
-  prixVente: "",
-  unite: "",
-  categorieId: "",
-  sousCategorieId: "",
-  images: [],
-  venteParGros: false,
-  prixVenteGros: "",
-  uniteGros: ""
-});
 
 const ProductManager = () => {
   const { settings } = useSettings();
@@ -111,8 +93,11 @@ const ProductManager = () => {
   const [formErrors, setFormErrors] = useState({});
   const [dragActive, setDragActive] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
+  const [addError, setAddError] = useState("");
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [editError, setEditError] = useState("");
   const addSubmissionLock = useRef(false);
-  const idempotencyKey = useRef(createIdempotencyKey());
+  const updateSubmissionLock = useRef(false);
 
   const requireAllProductFields = settings.requireAllProductFields;
 
@@ -410,6 +395,7 @@ const ProductManager = () => {
 
     addSubmissionLock.current = true;
     setIsAdding(true);
+    setAddError("");
     try {
       const categorieId = form.categorieId;
 
@@ -432,17 +418,27 @@ const ProductManager = () => {
         formData.append('images', image);
       });
 
-      const response = await api.post(`${API_URL}/add`, formData, {
-        headers: { "Idempotency-Key": idempotencyKey.current }
-      });
+      const response = await api.post(`${API_URL}/add`, formData);
       const data = response.data;
       console.log("Réponse du serveur (add):", data);
       
           if (data.status === "ok") {
         setMessage({ text: "Produit ajouté avec succès", type: "success" });
-        setForm(createEmptyProductForm());
+        setForm({
+          name: "",
+          description: "",
+          quantite: "",
+          prixAchat: "",
+          prixVente: "",
+          unite: "",
+          categorieId: "",
+          sousCategorieId: "",
+          images: [],
+          venteParGros: false,
+          prixVenteGros: "",
+          uniteGros: ""
+        });
         setFormErrors({});
-        idempotencyKey.current = createIdempotencyKey();
         setShowAddForm(false);
         await fetchProducts();
       } else {
@@ -450,12 +446,11 @@ const ProductManager = () => {
       }
     } catch (err) {
       console.error("Erreur add:", err);
-      setMessage({
-        text: err.response?.status === 409
-          ? "Un produit avec ce nom existe déjà"
-          : err.response?.data?.msg || "Erreur lors de l'ajout",
-        type: "error"
-      });
+      setAddError(
+        err.response?.data?.message ||
+        err.response?.data?.msg ||
+        "Erreur lors de l'ajout"
+      );
     } finally {
       addSubmissionLock.current = false;
       setIsAdding(false);
@@ -464,6 +459,7 @@ const ProductManager = () => {
 
   // Ouvrir modal pour modifier
   const handleEditClick = (product) => {
+    setEditError("");
     setEditingId(product._id);
     setEditForm({
       name: product.name,
@@ -485,6 +481,7 @@ const ProductManager = () => {
 
   // Modifier produit (PUT /products/update/:id)
   const handleUpdate = async () => {
+    if (updateSubmissionLock.current) return;
     if (!editingId) return;
 
 if (!editForm.name || !editForm.name.trim()) {
@@ -507,6 +504,9 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
   return;
 }
 
+    updateSubmissionLock.current = true;
+    setIsUpdating(true);
+    setEditError("");
     try {
       const categorieId = editForm.categorieId;
 
@@ -547,7 +547,14 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
       }
     } catch (err) {
       console.error("Erreur update:", err);
-      setMessage({ text: "Erreur lors de la modification", type: "error" });
+      setEditError(
+        err.response?.data?.message ||
+        err.response?.data?.msg ||
+        "Erreur lors de la modification"
+      );
+    } finally {
+      updateSubmissionLock.current = false;
+      setIsUpdating(false);
     }
   };
 
@@ -738,7 +745,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
             const nextShowAddForm = !showAddForm;
             if (nextShowAddForm) {
               setFormErrors({});
-              idempotencyKey.current = createIdempotencyKey();
+              setAddError("");
             }
             setShowAddForm(nextShowAddForm);
           }}
@@ -818,6 +825,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
             <Typography variant="h5" sx={{ mb: 2, fontWeight: "bold", color: "#1f2937" }}>
               Ajouter un nouveau produit
             </Typography>
+            {addError && <Alert severity="error" sx={{ mb: 2 }}>{addError}</Alert>}
             <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2 }}>
               <Typography variant="body2" sx={{ color: "#666" }}>
                 Progression de complétion
@@ -856,6 +864,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                   value={form.name}
                   onChange={(e) => {
                     setForm({ ...form, name: e.target.value });
+                    setAddError("");
                     validateField("name", e.target.value);
                   }}
                   error={!!formErrors.name}
@@ -1622,15 +1631,26 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
       )}
 
       {/* Modal Modifier */}
-      <Dialog open={open} onClose={() => setOpen(false)} maxWidth="md" fullWidth>
+      <Dialog
+        open={open}
+        onClose={() => {
+          if (!updateSubmissionLock.current) setOpen(false);
+        }}
+        maxWidth="md"
+        fullWidth
+      >
         <DialogTitle>Modifier le produit</DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
+          {editError && <Alert severity="error" sx={{ mb: 2 }}>{editError}</Alert>}
           <Grid container spacing={2}>
             <Grid item xs={12} sm={6}>
               <TextField
                 label="Nom du produit"
                 value={editForm.name}
-                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                onChange={(e) => {
+                  setEditForm({ ...editForm, name: e.target.value });
+                  setEditError("");
+                }}
                 fullWidth
                 margin="normal"
               />
@@ -1829,9 +1849,9 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
           )}
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setOpen(false)}>Annuler</Button>
-          <Button variant="contained" onClick={handleUpdate} color="primary">
-            Enregistrer
+          <Button onClick={() => setOpen(false)} disabled={isUpdating}>Annuler</Button>
+          <Button variant="contained" onClick={handleUpdate} color="primary" disabled={isUpdating}>
+            {isUpdating ? "Enregistrement..." : "Enregistrer"}
           </Button>
         </DialogActions>
       </Dialog>
