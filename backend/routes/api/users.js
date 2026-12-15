@@ -4,10 +4,8 @@ const config = require("config");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const User = require("../../models/User");
-const Settings = require("../../models/Settings");
 const Notification = require("../../models/Notification");
 const authMiddleware = require("../../middleware/authMiddleware")
-const adminOnly = require("../../middleware/adminOnly");
 const { notifyNewAccountRequestPush } = require("../../utils/push");
 const SUPER_ADMIN_EMAILS = [
     "oussama.negzaoui24@gmail.com"
@@ -33,11 +31,8 @@ const getAdminCreator = async (req) => {
 
     if (!decoded.id || decoded.type === "reset") return null;
 
-    const creator = await User.findById(decoded.id).select("role email status");
-    const creatorStatus = creator?.status || "approved";
-    return creator && isAdminRole(creator.role) && creatorStatus === "approved"
-        ? creator
-        : null;
+    const creator = await User.findById(decoded.id).select("role email");
+    return creator && isAdminRole(creator.role) ? creator : null;
 };
 
 // @route POST api/users
@@ -73,14 +68,7 @@ router.post("/register", async (req, res) => {
             return res.status(400).json({ status: "notokmail", msg: "Email already exists" });
         }
 
-        const accountSettings = await Settings.findOne({ key: "global" })
-            .select("accountCreationMode")
-            .lean();
-        const accountCreationMode = accountSettings?.accountCreationMode === "approval"
-            ? "approval"
-            : "simple";
-        const accountStatus = (creator && RESTRICTED_CREATION_ROLES.includes(roleToCreate)) ||
-            accountCreationMode === "simple"
+        const accountStatus = creator && RESTRICTED_CREATION_ROLES.includes(roleToCreate)
             ? "approved"
             : "pending";
         const newUser = new User({
@@ -91,14 +79,10 @@ router.post("/register", async (req, res) => {
             phone: phone || "",
             address: address || "",
             fiscalId: fiscalId || "",
-            accountStatus,
-            status: accountStatus,
-            approvedAt: accountStatus === "approved" ? new Date() : null
+            accountStatus
         });
         const user = await newUser.save();
-        const userResponse = user.toObject();
-        delete userResponse.password;
-        const requestUrl = "/admin/dashboard?panel=accounts";
+        const requestUrl = "/admin/dashboard?panel=users";
 
         if (accountStatus !== "approved") {
             void notifyNewAccountRequestPush(user).catch((notificationError) => {
@@ -124,12 +108,10 @@ router.post("/register", async (req, res) => {
                 console.error("Erreur creation notification admin:", notificationError);
             }
 
-            const message = "Votre demande a été envoyée. Vous pourrez vous connecter après validation par l'administrateur.";
-            return res.status(202).json({
+            return res.status(200).json({
                 status: "pending",
-                message,
-                msg: message,
-                user: userResponse
+                msg: "Votre demande est en attente de validation par l'administrateur.",
+                user
             });
         }
 
@@ -142,7 +124,7 @@ router.post("/register", async (req, res) => {
             status: "ok",
             msg: "Successfully registered",
             token,
-            user: userResponse
+            user
         });
     } catch (error) {
         console.error("Erreur inscription utilisateur:", error);
@@ -157,7 +139,7 @@ router.get("/", authMiddleware, async (req, res) => {
 
     if (currentUser?.role === "superviseur") {
       const clients = await User.find({ role: "user" })
-        .select("_id username accountStatus status createdAt");
+        .select("_id username accountStatus createdAt");
       return res.status(200).json({ status: "ok", users: clients });
     }
 
@@ -174,83 +156,6 @@ router.get("/", authMiddleware, async (req, res) => {
     res.status(500).json({ status: "error", msg: "Erreur serveur lors de la lecture des utilisateurs." });
   }
 });
-
-router.get("/pending", authMiddleware, adminOnly, async (req, res) => {
-    try {
-        const users = await User.find({
-            status: "pending",
-            role: { $nin: ["admin", "super_admin"] }
-        })
-            .select("username email phone createdAt")
-            .sort({ createdAt: -1 });
-        return res.status(200).json({ status: "ok", users });
-    } catch (err) {
-        console.error("Erreur récupération demandes de comptes:", err);
-        return res.status(500).json({
-            status: "error",
-            msg: "Impossible de récupérer les demandes de comptes."
-        });
-    }
-});
-
-const updatePendingAccount = async (req, res, status) => {
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-        return res.status(400).json({ status: "notok", msg: "Identifiant utilisateur invalide." });
-    }
-    if (String(req.user.id).toLowerCase() === req.params.id.toLowerCase()) {
-        return res.status(403).json({ status: "forbidden", msg: "Vous ne pouvez pas modifier votre propre statut." });
-    }
-
-    try {
-        const targetUser = await User.findById(req.params.id).select("role status");
-        if (!targetUser) {
-            return res.status(404).json({ status: "notok", msg: "Utilisateur non trouvé." });
-        }
-        if (isAdminRole(targetUser.role)) {
-            return res.status(403).json({ status: "forbidden", msg: "Le statut d'un administrateur ne peut pas être modifié ici." });
-        }
-        if ((targetUser.status || "approved") !== "pending") {
-            return res.status(409).json({ status: "notok", msg: "Cette demande a déjà été traitée." });
-        }
-
-        const user = await User.findOneAndUpdate(
-            {
-                _id: req.params.id,
-                status: "pending",
-                role: { $nin: ["admin", "super_admin"] }
-            },
-            {
-                $set: {
-                    status,
-                    accountStatus: status,
-                    approvedAt: status === "approved" ? new Date() : null
-                }
-            },
-            { new: true, runValidators: true }
-        ).select("-password");
-
-        if (!user) {
-            return res.status(409).json({ status: "notok", msg: "Cette demande a déjà été traitée." });
-        }
-
-        return res.status(200).json({
-            status: "ok",
-            msg: status === "approved" ? "Compte approuvé." : "Demande refusée.",
-            user
-        });
-    } catch (err) {
-        console.error(`Erreur mise à jour statut utilisateur (${status}):`, err);
-        return res.status(500).json({ status: "error", msg: "Impossible de mettre à jour le statut." });
-    }
-};
-
-router.patch("/:id/approve", authMiddleware, adminOnly, (req, res) =>
-    updatePendingAccount(req, res, "approved")
-);
-
-router.patch("/:id/reject", authMiddleware, adminOnly, (req, res) =>
-    updatePendingAccount(req, res, "rejected")
-);
 
 router.put("/:id", authMiddleware, async (req, res) => {
   try {
@@ -275,32 +180,11 @@ router.put("/:id", authMiddleware, async (req, res) => {
       }
       updatePayload.role = role;
     }
-    if (accountStatus !== undefined) {
-      if (!["pending", "approved", "rejected"].includes(accountStatus)) {
-        return res.status(400).json({ status: "notok", msg: "Statut utilisateur invalide." });
-      }
-
-      if (String(currentUser._id).toLowerCase() === req.params.id.toLowerCase()) {
-        return res.status(403).json({ status: "forbidden", msg: "Vous ne pouvez pas modifier votre propre statut." });
-      }
-
-      const targetUser = await User.findById(req.params.id).select("role");
-      if (!targetUser) {
-        return res.status(404).json({ status: "notok", msg: "Utilisateur non trouve." });
-      }
-      if (isAdminRole(targetUser.role) || isAdminRole(role || targetUser.role)) {
-        return res.status(403).json({ status: "forbidden", msg: "Le statut d'un administrateur ne peut pas être modifié." });
-      }
-
-      updatePayload.status = accountStatus;
+    if (accountStatus && ["pending", "approved", "rejected"].includes(accountStatus)) {
       updatePayload.accountStatus = accountStatus;
-      updatePayload.approvedAt = accountStatus === "approved" ? new Date() : null;
     }
 
-    const updatedUser = await User.findByIdAndUpdate(req.params.id, updatePayload, {
-      new: true,
-      runValidators: true
-    }).select("-password");
+    const updatedUser = await User.findByIdAndUpdate(req.params.id, updatePayload, { new: true }).select("-password");
     if (!updatedUser) {
       return res.status(404).json({ status: "notok", msg: "Utilisateur non trouve." });
     }
@@ -377,23 +261,22 @@ router.post("/login", async (req, res) => {
       });
     }
 
+    const accountStatus = user.accountStatus || "approved";
+    console.log(`[login] User account status: ${accountStatus}`);
+    if (accountStatus !== "approved") {
+      const pendingMessage = "Votre demande est en attente de validation par l'administrateur.";
+      return res.status(403).json({ 
+        message: "Compte non approuve", 
+        msg: accountStatus === "rejected" ? "Votre demande a ete refusee." : pendingMessage
+      });
+    }
+
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(400).json({ 
         message: "Mot de passe incorrect", 
         msg: "Mot de passe incorrect" 
       });
-    }
-
-    const accountStatus = user.status || "approved";
-    console.log(`[login] User account status: ${accountStatus}`);
-    if (accountStatus === "pending") {
-      const message = "Votre compte est en attente d'approbation par l'administrateur";
-      return res.status(403).json({ message, msg: message });
-    }
-    if (accountStatus === "rejected") {
-      const message = "Votre demande de compte a été refusée";
-      return res.status(403).json({ message, msg: message });
     }
 
     const token = jwt.sign(

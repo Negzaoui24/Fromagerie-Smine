@@ -4,17 +4,16 @@ import api from "../api";
 export const DEFAULT_SETTINGS = {
   showPriceHome: true,
   showPriceGros: true,
-  requireAllProductFields: true,
-  accountCreationMode: "simple"
+  requireAllProductFields: true
 };
 
 const SettingsContext = createContext(null);
 
 const normalizeSettings = (settings) =>
   Object.keys(DEFAULT_SETTINGS).reduce((normalized, key) => {
-    normalized[key] = key === "accountCreationMode"
-      ? settings?.[key] === "approval" ? "approval" : "simple"
-      : typeof settings?.[key] === "boolean" ? settings[key] : DEFAULT_SETTINGS[key];
+    normalized[key] = typeof settings?.[key] === "boolean"
+      ? settings[key]
+      : DEFAULT_SETTINGS[key];
     return normalized;
   }, {});
 

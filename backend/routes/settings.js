@@ -6,8 +6,7 @@ const Settings = require("../models/Settings");
 
 const HERO_MEDIA_KEY = "hero-media";
 const GLOBAL_SETTINGS_KEY = "global";
-const BOOLEAN_SETTING_FIELDS = ["showPriceHome", "showPriceGros", "requireAllProductFields"];
-const SETTING_FIELDS = [...BOOLEAN_SETTING_FIELDS, "accountCreationMode"];
+const SETTING_FIELDS = ["showPriceHome", "showPriceGros", "requireAllProductFields"];
 
 router.get("/", async (req, res) => {
   try {
@@ -40,15 +39,10 @@ router.put("/", authMiddleware, adminOnly, async (req, res) => {
       msg: `Champ(s) de paramètre inconnu(s): ${unknownFields.join(", ")}.`
     });
   }
-  const invalidFields = fields.filter((field) =>
-    BOOLEAN_SETTING_FIELDS.includes(field)
-      ? typeof receivedSettings[field] !== "boolean"
-      : !["simple", "approval"].includes(receivedSettings[field])
-  );
-  if (fields.length === 0 || invalidFields.length > 0) {
+  if (fields.length === 0 || fields.some((field) => typeof receivedSettings[field] !== "boolean")) {
     return res.status(400).json({
       status: "error",
-      msg: "Les valeurs des paramètres reçus sont invalides."
+      msg: "Au moins un paramètre connu de type booléen est requis."
     });
   }
 
