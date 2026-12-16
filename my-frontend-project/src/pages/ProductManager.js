@@ -40,9 +40,28 @@ import {
 import api, { buildApiUrl } from "../api";
 import { resolveMediaUrl } from "../config/media";
 import useSettings from "../context/SettingsContext";
+import ProductPhotoCapture from "../components/ProductPhotoCapture";
 import "./ProductManager.css";
 
 const API_URL = buildApiUrl("/produits");
+
+const appendImageManifest = (formData, images) => {
+  const manifest = [];
+  let fileIndex = 0;
+
+  images.forEach((image) => {
+    if (typeof image === "string") {
+      manifest.push({ type: "url", url: image });
+      return;
+    }
+
+    formData.append("images", image);
+    manifest.push({ type: "file", index: fileIndex });
+    fileIndex += 1;
+  });
+
+  formData.append("imageManifest", JSON.stringify(manifest));
+};
 
 const ProductManager = () => {
   const { settings } = useSettings();
@@ -412,11 +431,7 @@ const ProductManager = () => {
       formData.append('prixVenteGros', form.prixVenteGros || "");
       formData.append('uniteGros', form.uniteGros || "");
       
-      console.log(`Nombre d'images à ajouter: ${form.images.length}`);
-      form.images.forEach((image, index) => {
-        console.log(`Image ${index}: ${image.name}`);
-        formData.append('images', image);
-      });
+      appendImageManifest(formData, form.images);
 
       const response = await api.post(`${API_URL}/add`, formData);
       const data = response.data;
@@ -523,16 +538,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
       formData.append('prixVenteGros', editForm.prixVenteGros || "");
       formData.append('uniteGros', editForm.uniteGros || "");
       
-      // Ajouter les nouvelles images si elles existent
-      if (editForm.newImages && editForm.newImages.length > 0) {
-        console.log(`Envoi de ${editForm.newImages.length} nouvelles images`);
-        editForm.newImages.forEach((image, index) => {
-          console.log(`Image ${index}: ${image.name}`);
-          formData.append('images', image);
-        });
-      } else {
-        console.log("Aucune nouvelle image sélectionnée - les anciennes images seront conservées");
-      }
+      appendImageManifest(formData, [...editForm.images, ...editForm.newImages]);
 
       const response = await api.put(`${API_URL}/update/${editingId}`, formData);
       const data = response.data;
@@ -1206,6 +1212,13 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
             <Typography variant="h6" sx={{ mb: 2, color: "#1f2937", display: "flex", alignItems: "center", gap: 1 }}>
               🖼️ Médias & Galerie
             </Typography>
+            <ProductPhotoCapture
+              disabled={isAdding}
+              onImageUploaded={(imageUrl) => {
+                setForm((current) => ({ ...current, images: [...current.images, imageUrl] }));
+                setMessage({ text: "Image préparée et ajoutée au produit.", type: "success" });
+              }}
+            />
             <Box
               onDragOver={(e) => {
                 e.preventDefault();
@@ -1270,7 +1283,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                         <CardMedia
                           component="img"
                           height="120"
-                          image={URL.createObjectURL(image)}
+                          image={typeof image === "string" ? resolveMediaUrl(image) : URL.createObjectURL(image)}
                           alt={`Image ${index + 1}`}
                           sx={{ borderRadius: 2 }}
                         />
@@ -1803,9 +1816,27 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                   hidden
                   multiple
                   accept="image/*"
-                  onChange={(e) => setEditForm({ ...editForm, newImages: Array.from(e.target.files) })}
+                  onChange={(e) => {
+                    setEditForm((current) => ({
+                      ...current,
+                      newImages: [...current.newImages, ...Array.from(e.target.files || [])]
+                    }));
+                    e.target.value = "";
+                  }}
                 />
               </Button>
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <ProductPhotoCapture
+                disabled={isUpdating}
+                onImageUploaded={(imageUrl) => {
+                  setEditForm((current) => ({
+                    ...current,
+                    newImages: [...current.newImages, imageUrl]
+                  }));
+                  setMessage({ text: "Image préparée et ajoutée au produit.", type: "success" });
+                }}
+              />
             </Grid>
           </Grid>
           {editForm.images.length > 0 && (
@@ -1838,7 +1869,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                       <CardMedia
                         component="img"
                         height="100"
-                        image={URL.createObjectURL(image)}
+                        image={typeof image === "string" ? resolveMediaUrl(image) : URL.createObjectURL(image)}
                         alt={`Nouvelle image ${index + 1}`}
                       />
                     </Card>

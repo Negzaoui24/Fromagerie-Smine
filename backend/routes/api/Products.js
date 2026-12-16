@@ -9,9 +9,20 @@ const authMiddleware = require("../../middleware/authMiddleware");
 const adminOnly = require("../../middleware/adminOnly");
 
 const upload = multer({ storage: multer.memoryStorage() });
+const photoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }
+}).single("image");
 const LOCAL_UPLOAD_DIR = path.join(__dirname, "../../uploads/products");
 const IS_VERCEL = Boolean(process.env.VERCEL);
 const DUPLICATE_PRODUCT_NAME_MESSAGE = "Un produit avec ce nom existe déjà";
+const isCloudinaryReady = () =>
+  Boolean(
+    process.env.CLOUDINARY_URL ||
+    (process.env.CLOUDINARY_CLOUD_NAME &&
+      process.env.CLOUDINARY_API_KEY &&
+      process.env.CLOUDINARY_API_SECRET)
+  );
 
 const normalizeProductName = (name) =>
   typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
@@ -24,6 +35,53 @@ const parseBoolean = (value) => {
   }
   return Boolean(value);
 };
+
+const parseImageManifest = (rawManifest, fileCount) => {
+  if (rawManifest === undefined) return null;
+
+  let manifest;
+  try {
+    manifest = JSON.parse(rawManifest);
+  } catch (error) {
+    const invalidManifestError = new Error("La liste des images est invalide.");
+    invalidManifestError.statusCode = 400;
+    throw invalidManifestError;
+  }
+
+  if (!Array.isArray(manifest)) {
+    const invalidManifestError = new Error("La liste des images est invalide.");
+    invalidManifestError.statusCode = 400;
+    throw invalidManifestError;
+  }
+
+  const fileIndexes = new Set();
+  const isValid = manifest.every((entry) => {
+    if (entry?.type === "url") {
+      return typeof entry.url === "string" &&
+        (/^https?:\/\/\S+$/i.test(entry.url) || entry.url.startsWith("/uploads/"));
+    }
+    if (entry?.type === "file" && Number.isInteger(entry.index)) {
+      if (entry.index < 0 || entry.index >= fileCount || fileIndexes.has(entry.index)) {
+        return false;
+      }
+      fileIndexes.add(entry.index);
+      return true;
+    }
+    return false;
+  });
+
+  if (!isValid || fileIndexes.size !== fileCount) {
+    const invalidManifestError = new Error("La liste des images ne correspond pas aux fichiers envoyés.");
+    invalidManifestError.statusCode = 400;
+    throw invalidManifestError;
+  }
+  return manifest;
+};
+
+const resolveImageManifest = (manifest, uploadedImages) =>
+  manifest
+    ? manifest.map((entry) => entry.type === "url" ? entry.url : uploadedImages[entry.index])
+    : uploadedImages;
 
 const saveLocalImage = async (file) => {
   if (!fs.existsSync(LOCAL_UPLOAD_DIR)) {
@@ -240,6 +298,47 @@ router.put("/reorder", authMiddleware, adminOnly, async (req, res) => {
   }
 });
 
+router.post(
+  "/upload-image",
+  authMiddleware,
+  adminOnly,
+  (req, res, next) => photoUpload(req, res, (error) => {
+    if (error) {
+      const status = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+      return res.status(status).json({
+        status: "error",
+        msg: status === 413 ? "L'image dépasse la taille maximale de 10 Mo." : "Fichier image invalide."
+      });
+    }
+    return next();
+  }),
+  async (req, res) => {
+    if (!req.file || !req.file.mimetype.startsWith("image/")) {
+      return res.status(400).json({ status: "error", msg: "Sélectionnez un fichier image valide." });
+    }
+    if (!isCloudinaryReady()) {
+      return res.status(503).json({
+        status: "error",
+        msg: "Le stockage Cloudinary n'est pas configuré pour l'envoi d'images."
+      });
+    }
+
+    try {
+      const uploadedImage = await uploadBuffer(req.file.buffer, "fromagerie-smine/products");
+      if (!uploadedImage?.secure_url) {
+        throw new Error("Cloudinary n'a pas renvoyé le lien de l'image.");
+      }
+      return res.status(201).json({ status: "ok", url: uploadedImage.secure_url });
+    } catch (error) {
+      console.error("Erreur envoi de l'image produit:", error);
+      return res.status(500).json({
+        status: "error",
+        msg: "Impossible d'envoyer l'image vers le stockage."
+      });
+    }
+  }
+);
+
 router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async (req, res) => {
   try {
     const {
@@ -327,10 +426,7 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
       }
     }
 
-    const cloudinaryReady =
-      process.env.CLOUDINARY_CLOUD_NAME &&
-      process.env.CLOUDINARY_API_KEY &&
-      process.env.CLOUDINARY_API_SECRET;
+    const cloudinaryReady = isCloudinaryReady();
 
     console.log("Ajout produit: body=", req.body, "files=", req.files?.length);
 
@@ -341,7 +437,8 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
       });
     }
 
-    const images =
+    const imageManifest = parseImageManifest(req.body?.imageManifest, req.files?.length || 0);
+    const uploadedImages =
       req.files && req.files.length > 0
         ? await Promise.all(
             req.files.map(async (file) => {
@@ -357,6 +454,7 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
             })
           )
         : [];
+    const images = resolveImageManifest(imageManifest, uploadedImages);
 
     const newProduit = new Produit({
       name: nameValue,
@@ -385,6 +483,9 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
     });
   } catch (err) {
     console.error("Erreur complète lors de l'ajout du produit:", err);
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ status: "notok", msg: err.message });
+    }
     if (err.code === 11000) {
       return res.status(409).json({ message: DUPLICATE_PRODUCT_NAME_MESSAGE });
     }
@@ -489,10 +590,7 @@ router.get("/:id", async (req, res) => {
 });
 
 router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10), async (req, res) => {
-  const cloudinaryReady =
-    process.env.CLOUDINARY_CLOUD_NAME &&
-    process.env.CLOUDINARY_API_KEY &&
-    process.env.CLOUDINARY_API_SECRET;
+  const cloudinaryReady = isCloudinaryReady();
 
   try {
     const { name, description, quantite, prixAchat, prixVente, unite, categorie, sousCategorie } = req.body;
@@ -548,6 +646,7 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
     }
 
     const previousImages = existingProduit.images || [];
+    const imageManifest = parseImageManifest(req.body?.imageManifest, req.files?.length || 0);
     if (req.files && req.files.length > 0) {
       if (IS_VERCEL && !cloudinaryReady) {
         return res.status(500).json({
@@ -556,7 +655,7 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
         });
       }
 
-      updateData.images = await Promise.all(
+      const uploadedImages = await Promise.all(
         req.files.map(async (file) => {
           if (cloudinaryReady) {
             const uploadedImage = await uploadBuffer(file.buffer, "fromagerie-smine/products");
@@ -568,6 +667,9 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
           return await saveLocalImage(file);
         })
       );
+      updateData.images = resolveImageManifest(imageManifest, uploadedImages);
+    } else if (imageManifest) {
+      updateData.images = resolveImageManifest(imageManifest, []);
     } else {
       updateData.images = existingProduit.images || [];
     }
@@ -582,9 +684,11 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
       return res.status(404).json({ status: "notok", msg: "Produit non trouve" });
     }
 
-    if (req.files && req.files.length > 0 && previousImages.length) {
+    const retainedImages = new Set(updatedProduit.images || []);
+    const removedImages = previousImages.filter((image) => !retainedImages.has(image));
+    if (removedImages.length > 0) {
       await Promise.all(
-        previousImages.map(async (image) => {
+        removedImages.map(async (image) => {
           if (image.startsWith("http")) {
             return destroyImage(image);
           }
@@ -600,6 +704,9 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
     });
   } catch (err) {
     console.error("Erreur modification produit:", err);
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ status: "notok", msg: err.message });
+    }
     if (err.code === 11000) {
       return res.status(409).json({ message: DUPLICATE_PRODUCT_NAME_MESSAGE });
     }
