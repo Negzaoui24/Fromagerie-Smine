@@ -150,6 +150,59 @@
   color: #4d331d;
 }
 
+.admin-account-creation-settings {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.admin-account-creation-settings h3 {
+  margin: 0;
+  color: #4d331d;
+}
+
+.admin-setting-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(139, 94, 52, 0.18);
+  border-radius: 14px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.admin-setting-choice input {
+  flex: 0 0 auto;
+  margin: 0.2rem 0 0;
+  accent-color: #8b5e34;
+}
+
+.admin-setting-choice span {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.admin-setting-choice small {
+  color: #6c4b2d;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.admin-pending-badge {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  margin-left: 0.5rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #b34b36;
+  color: #fff;
+  font-size: 0.75rem;
+}
+
 .admin-form-field input {
   width: 100%;
   border: 1px solid rgba(139, 94, 52, 0.18);

@@ -23,9 +23,23 @@ const verifyAndLoadUser = async (token) => {
     throw new Error("Token invalide.");
   }
 
-  const user = await User.findById(decoded.id).select("role email username");
+  const user = await User.findById(decoded.id).select("role email username accountStatus");
   if (!user) {
     throw new Error("Utilisateur non trouvé.");
+  }
+
+  if (!["admin", "super_admin"].includes(user.role)) {
+    const accountStatus = user.accountStatus || "approved";
+    if (accountStatus === "pending") {
+      const error = new Error("Votre compte est en attente d'approbation par l'administrateur");
+      error.statusCode = 403;
+      throw error;
+    }
+    if (accountStatus === "rejected") {
+      const error = new Error("Votre demande de compte a été refusée");
+      error.statusCode = 403;
+      throw error;
+    }
   }
 
   return {
@@ -53,7 +67,11 @@ const authMiddleware = async (req, res, next) => {
     return next();
   } catch (err) {
     console.error("[authMiddleware] Token verification failed:", err.message);
-    return res.status(401).json({ message: "Token invalide.", status: "notok", error: err.message });
+    return res.status(err.statusCode || 401).json({
+      message: err.message || "Token invalide.",
+      status: "notok",
+      error: err.message
+    });
   }
 };
 

@@ -20,7 +20,7 @@ const isApiRequest = (url) => {
 
 const isUncachedApiRequest = (url) => {
   const pathname = getApiPath(url.pathname);
-  return ["/produits", "/settings"]
+  return ["/produits", "/settings", "/users"]
     .some((path) => pathname === path || pathname.startsWith(`${path}/`));
 };
 

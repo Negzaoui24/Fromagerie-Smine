@@ -35,7 +35,7 @@ const UserSchema = new mongoose.Schema(
     accountStatus: {
       type: String,
       enum: ["pending", "approved", "rejected"],
-      default: "pending"
+      default: "approved"
     },
     telegramChatId: {
   type: String,

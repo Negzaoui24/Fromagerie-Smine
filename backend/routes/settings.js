@@ -6,7 +6,20 @@ const Settings = require("../models/Settings");
 
 const HERO_MEDIA_KEY = "hero-media";
 const GLOBAL_SETTINGS_KEY = "global";
-const SETTING_FIELDS = ["showPriceHome", "showPriceGros", "requireAllProductFields"];
+const SETTING_FIELDS = [
+  "showPriceHome",
+  "showPriceGros",
+  "requireAllProductFields",
+  "accountCreationMode"
+];
+const serializeSettings = (settings) => Object.fromEntries(
+  SETTING_FIELDS.map((field) => [
+    field,
+    field === "accountCreationMode"
+      ? settings[field] || "approval"
+      : settings[field]
+  ])
+);
 
 router.get("/", async (req, res) => {
   try {
@@ -17,7 +30,7 @@ router.get("/", async (req, res) => {
     );
     return res.status(200).json({
       status: "ok",
-      data: Object.fromEntries(SETTING_FIELDS.map((field) => [field, settings[field]]))
+      data: serializeSettings(settings)
     });
   } catch (error) {
     console.error("Erreur lors de la lecture des paramètres:", error);
@@ -39,10 +52,18 @@ router.put("/", authMiddleware, adminOnly, async (req, res) => {
       msg: `Champ(s) de paramètre inconnu(s): ${unknownFields.join(", ")}.`
     });
   }
-  if (fields.length === 0 || fields.some((field) => typeof receivedSettings[field] !== "boolean")) {
+  const invalidValues = fields.filter((field) => {
+    if (field === "accountCreationMode") {
+      return !["simple", "approval"].includes(receivedSettings[field]);
+    }
+    return typeof receivedSettings[field] !== "boolean";
+  });
+  if (fields.length === 0 || invalidValues.length > 0) {
     return res.status(400).json({
       status: "error",
-      msg: "Au moins un paramètre connu de type booléen est requis."
+      msg: invalidValues.includes("accountCreationMode")
+        ? "accountCreationMode doit être 'simple' ou 'approval'."
+        : "Au moins un paramètre connu avec une valeur valide est requis."
     });
   }
 
@@ -54,7 +75,7 @@ router.put("/", authMiddleware, adminOnly, async (req, res) => {
     );
     return res.status(200).json({
       status: "ok",
-      data: Object.fromEntries(SETTING_FIELDS.map((field) => [field, settings[field]]))
+      data: serializeSettings(settings)
     });
   } catch (error) {
     console.error("Erreur lors de l'enregistrement des paramètres:", error);
