@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import "./Auth.css";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Navigate, useNavigate, useLocation } from "react-router-dom";
 import { Link } from "react-router-dom";
-import api, { buildApiUrl } from "../api";
+import api from "../api";
+import useAuth, { getRequestedPath, getRoleHome } from "../context/AuthContext";
 
 const Login = () => {
     const [formData, setFormData] = useState({ email: "", password: "" });
@@ -12,14 +13,12 @@ const Login = () => {
     const [redirecting, setRedirecting] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
-
-    useEffect(() => {
-        localStorage.removeItem("token");
-    }, []);
+    const { session, signIn } = useAuth();
 
     // Déterminer le type de page selon la route d'origine
-    const isGrosPath = location.pathname.includes("gros");
-    const isCommercialPath = location.pathname.includes("commercial");
+    const loginTarget = new URLSearchParams(location.search).get("target");
+    const isGrosPath = location.pathname.includes("gros") || loginTarget === "gros";
+    const isCommercialPath = location.pathname.includes("commercial") || loginTarget === "commercial";
 
     const getHeadlineContent = () => {
         if (isGrosPath) {
@@ -74,35 +73,22 @@ const Login = () => {
             const role = String(roleRaw).toLowerCase().trim();
             const token = res.data.token;
             
-            if (token) {
-                localStorage.setItem("token", token);
+            if (!token) {
+                throw new Error("Le serveur n'a pas renvoyé de jeton de connexion.");
             }
+            localStorage.setItem("token", token);
             localStorage.setItem("name", res.data.username || "");
             localStorage.setItem("email", res.data.email || "");
             localStorage.setItem("role", role);
+            signIn(token, role);
 
             // Afficher le message de succès avant redirection
             setMessageType("success");
             setMessage("Connexion réussie ! Redirection en cours...");
             setRedirecting(true);
 
-            // Déterminer la destination selon le rôle
-            let redirectPath = "/client/home"; // Par défaut
-            
-            if (role === "admin" || role === "super_admin" || role === "superviseur") {
-                redirectPath = "/admin/dashboard";
-            } else if (role === "commercial") {
-                redirectPath = "/commercial";
-            } else if (role === "gros") {
-                redirectPath = "/gros";
-            } else if (role === "user") {
-                redirectPath = "/gros";
-            }
-
-            // Redirection avec un petit délai pour laisser voir le message
-            setTimeout(() => {
-                navigate(redirectPath);
-            }, 500);
+            const requestedPath = getRequestedPath(location.state?.from);
+            navigate(requestedPath || getRoleHome(role), { replace: true });
         } catch (error) {
             setMessageType("error");
             console.error("Login error", error);
@@ -116,6 +102,19 @@ const Login = () => {
     };
 
     const headlineContent = getHeadlineContent();
+
+    if (session.status === "loading") {
+        return (
+            <main role="status" style={{ minHeight: "50vh", display: "grid", placeItems: "center" }}>
+                Vérification de votre session...
+            </main>
+        );
+    }
+
+    if (session.status === "authenticated") {
+        const requestedPath = getRequestedPath(location.state?.from);
+        return <Navigate to={requestedPath || getRoleHome(session.role)} replace />;
+    }
 
     return (
         <div className="auth-shell min-h-screen bg-slate-50 py-10 px-4 sm:px-6 lg:px-8">

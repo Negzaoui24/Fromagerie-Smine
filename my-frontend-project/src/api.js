@@ -28,6 +28,23 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const request = error.config || {};
+    const isPublicAuthRequest = /\/users\/(?:register|login)\/?(?:[?#].*)?$/.test(request.url || "");
+    if (
+      error.response?.status === 401 &&
+      !request.skipAuth &&
+      !isPublicAuthRequest &&
+      localStorage.getItem("token")
+    ) {
+      window.dispatchEvent(new Event("auth:session-expired"));
+    }
+    return Promise.reject(error);
+  }
+);
+
 export const buildApiUrl = (path = "") => `${API_BASE_URL}${path}`;
 
 export default api;

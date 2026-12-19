@@ -68,6 +68,50 @@ const notifyAdminPush = async (order) => {
   }
 };
 
+const notifyCommercialPush = async (notification) => {
+  if (!vapidPublicKey || !vapidPrivateKey || !vapidEmail) {
+    console.warn("[push] VAPID non configuré, notification commerciale non envoyée.");
+    return;
+  }
+
+  try {
+    const subscriptions = await PushSubscription.find({ userId: notification.recipient });
+    if (subscriptions.length === 0) {
+      console.warn("[push] Aucun abonnement disponible pour le commercial destinataire.");
+      return;
+    }
+
+    const orderId = notification.data?.orderId;
+    const notificationId = notification._id;
+    const query = new URLSearchParams({
+      panel: "orders",
+      notificationId: String(notificationId)
+    });
+    if (orderId) query.set("orderId", String(orderId));
+
+    const payload = JSON.stringify({
+      title: notification.title,
+      body: notification.message,
+      icon: "/logo192.png",
+      data: {
+        url: `/commercial?${query.toString()}`,
+        notificationId: String(notificationId),
+        orderId: orderId ? String(orderId) : undefined
+      }
+    });
+    const results = await Promise.allSettled(
+      subscriptions.map((subscription) => webpush.sendNotification(subscription, payload))
+    );
+    results.forEach((result) => {
+      if (result.status === "rejected") {
+        console.error("[push] Erreur envoi notification au commercial:", result.reason);
+      }
+    });
+  } catch (error) {
+    console.error("[push] Erreur préparation notification commerciale:", error);
+  }
+};
+
 const notifyNewAccountRequestPush = async (user) => {
   if (!vapidPublicKey || !vapidPrivateKey || !vapidEmail) {
     console.warn("[push] VAPID non configuré, notification de demande de compte non envoyée.");
@@ -108,6 +152,7 @@ const notifyNewAccountRequestPush = async (user) => {
 module.exports = {
   saveSubscription,
   notifyAdminPush,
+  notifyCommercialPush,
   notifyNewAccountRequestPush,
   vapidPublicKey
 };

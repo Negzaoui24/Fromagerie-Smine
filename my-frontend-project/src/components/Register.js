@@ -2,10 +2,12 @@ import React, { useState, useEffect } from "react";
 import api, { buildApiUrl } from "../api";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import "./Auth.css";
+import useAuth from "../context/AuthContext";
 
 const Register = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { signIn } = useAuth();
   const [formData, setFormData] = useState({
     username: "",
     email: "",
@@ -21,7 +23,6 @@ const Register = () => {
   const [locationMessage, setLocationMessage] = useState("");
 
   useEffect(() => {
-    localStorage.removeItem("token");
     const searchParams = new URLSearchParams(location.search);
     const target = searchParams.get("target");
     if (target === "commercial") {
@@ -89,13 +90,14 @@ const Register = () => {
       localStorage.setItem("name", response.data.username || response.data.user?.username || "");
       localStorage.setItem("email", response.data.email || response.data.user?.email || "");
       localStorage.setItem("role", role);
+      signIn(token, role);
       setMessage("Compte créé avec succès. Redirection en cours...");
       const redirectPath = ["admin", "super_admin", "superviseur"].includes(role)
         ? "/admin/dashboard"
         : role === "commercial"
           ? "/commercial"
           : "/gros";
-      setTimeout(() => navigate(redirectPath), 500);
+      navigate(redirectPath, { replace: true });
     } catch (error) {
       setMessageType("error");
       setMessage(error.response?.data?.msg || "Une erreur est survenue");

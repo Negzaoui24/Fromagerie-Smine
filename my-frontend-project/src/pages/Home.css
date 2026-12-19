@@ -379,9 +379,17 @@ body {
 }
 
 .gros-navbar {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
   background: rgba(255, 255, 255, 0.95);
   border-bottom: 1px solid rgba(31, 27, 22, 0.08);
   flex-wrap: wrap;
+  transition: transform 0.22s ease;
+  will-change: transform;
+}
+
+.gros-navbar-hidden {
+  transform: translateY(calc(-100% - env(safe-area-inset-top, 0px)));
 }
 
 .gros-navbar-actions {

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api, { buildApiUrl } from "../api";
 import "./Auth.css";
+import useAuth from "../context/AuthContext";
 
 const CommercialLogin = () => {
   const [formData, setFormData] = useState({
@@ -12,6 +13,7 @@ const CommercialLogin = () => {
   const [messageType, setMessageType] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
+  const { signIn } = useAuth();
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -41,9 +43,10 @@ const CommercialLogin = () => {
       localStorage.setItem("name", response.data.username);
       localStorage.setItem("email", response.data.email || "");
       localStorage.setItem("role", response.data.role || "");
+      signIn(token, response.data.role);
       setMessageType("success");
       setMessage("Connexion réussie.");
-      navigate("/admin/dashboard#orders");
+      navigate("/commercial?panel=orders", { replace: true });
     } catch (error) {
       setMessageType("error");
       const serverMsg = error.response?.data?.msg || error.response?.data?.message;

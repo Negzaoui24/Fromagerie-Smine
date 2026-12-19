@@ -5,7 +5,7 @@ const Produit = require("../../models/Product");
 const User = require("../../models/User");
 const Notification = require("../../models/Notification");
 const { sendWhatsAppMessage } = require("../../utils/whatsapp");
-const { notifyAdminPush } = require("../../utils/push");
+const { notifyAdminPush, notifyCommercialPush } = require("../../utils/push");
 const notifyNewOrderTelegram = require("../../utils/notifyTelegram");
 
 const normalizeRole = (role) => String(role || "").toLowerCase();
@@ -131,7 +131,15 @@ const createOrderNotifications = async (order) => {
   });
 
   if (notifications.length > 0) {
-    await Notification.insertMany(notifications);
+    const createdNotifications = await Notification.insertMany(notifications);
+    const commercialNotification = createdNotifications.find(
+      (notification) =>
+        commercialRecipient &&
+        String(notification.recipient) === String(commercialRecipient._id)
+    );
+    if (commercialNotification) {
+      await notifyCommercialPush(commercialNotification);
+    }
   }
 
   const whatsappPromises = [];

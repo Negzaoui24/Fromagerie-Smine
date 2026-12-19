@@ -1,4 +1,4 @@
-const CACHE_NAME = "fromagerie-smine-cache-v3";
+const CACHE_NAME = "fromagerie-smine-cache-v4";
 const API_CACHE = "fromagerie-smine-api-cache-v1";
 const PRECACHE_URLS = [
   "/",
@@ -20,7 +20,7 @@ const isApiRequest = (url) => {
 
 const isUncachedApiRequest = (url) => {
   const pathname = getApiPath(url.pathname);
-  return ["/produits", "/settings", "/users"]
+  return ["/produits", "/settings", "/users", "/notifications"]
     .some((path) => pathname === path || pathname.startsWith(`${path}/`));
 };
 
@@ -187,15 +187,32 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || "/";
+  const notificationData = event.notification.data || {};
+  const targetUrl = new URL(notificationData.url || "/", self.location.origin);
+  if (targetUrl.origin !== self.location.origin) {
+    targetUrl.href = new URL("/", self.location.origin).href;
+  }
+  const message = {
+    type: "navigate-to-notification",
+    url: `${targetUrl.pathname}${targetUrl.search}${targetUrl.hash}`,
+    notificationId:
+      notificationData.notificationId || targetUrl.searchParams.get("notificationId")
+  };
 
   event.waitUntil(
-    self.clients.matchAll({ includeUncontrolled: true, type: "window" }).then((clientList) => {
-      const existingClient = clientList.find((client) => client.url === targetUrl);
+    self.clients.matchAll({ includeUncontrolled: true, type: "window" }).then(async (clientList) => {
+      const existingClient = clientList.find((client) => {
+        try {
+          return new URL(client.url).origin === self.location.origin;
+        } catch (error) {
+          return false;
+        }
+      });
       if (existingClient) {
+        existingClient.postMessage(message);
         return existingClient.focus();
       }
-      return self.clients.openWindow(targetUrl);
+      return self.clients.openWindow(targetUrl.href);
     })
   );
 });

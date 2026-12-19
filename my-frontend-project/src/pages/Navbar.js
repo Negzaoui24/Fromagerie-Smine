@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../api";
+import useAuth from "../context/AuthContext";
+import useScrollDirection from "../hooks/useScrollDirection";
 import "./Home.css";
 
 function SocialIcon({ type }) {
@@ -54,7 +56,8 @@ function Navbar({ space }) {
   const navigate = useNavigate();
   const location = useLocation();
   const name = localStorage.getItem("name");
-  const token = localStorage.getItem("token");
+  const { session, signOut } = useAuth();
+  const token = session.status === "authenticated" ? session.token : null;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuContainerRef = useRef(null);
   const [notifications, setNotifications] = useState([]);
@@ -74,6 +77,14 @@ function Navbar({ space }) {
   const isGrosSpace = currentSpace === "gros";
   const isClientSpace = currentSpace === "client";
   const isAuthenticated = Boolean(token);
+  const { direction, scrollY, isInputFocused } = useScrollDirection();
+  const hideGrosNavbar =
+    isGrosSpace &&
+    direction === "down" &&
+    scrollY > 10 &&
+    !menuOpen &&
+    !notificationOpen &&
+    !isInputFocused;
   const isSuperviseur = localStorage.getItem("role") === "superviseur";
 
   const handleMenuClick = (callback) => {
@@ -87,11 +98,8 @@ function Navbar({ space }) {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("name");
-    localStorage.removeItem("email");
-    localStorage.removeItem("role");
-    navigate("/login");
+    signOut();
+    navigate("/login", { replace: true });
   };
 
   const fetchNotifications = useCallback(async () => {
@@ -143,20 +151,31 @@ function Navbar({ space }) {
   }, [menuOpen]);
 
   const handleNotificationClick = async (notification) => {
-    await markNotificationRead(notification._id);
+    const markedRead = await markNotificationRead(notification._id);
+    if (!markedRead) return;
     setNotificationOpen(false);
 
-    const targetUrl = notification.data?.url;
-    if (targetUrl) {
-      navigate(targetUrl);
+    const orderId = notification.data?.orderId;
+    const isCommercialNotification = session.role === "commercial";
+    if (isCommercialNotification) {
+      const params = new URLSearchParams({ panel: "orders", notificationId: notification._id });
+      if (orderId) params.set("orderId", orderId);
+      navigate(`/commercial?${params.toString()}`, { replace: true });
       return;
     }
 
-    const orderId = notification.data?.orderId;
+    const targetUrl = notification.data?.url;
+    if (typeof targetUrl === "string" && targetUrl.startsWith("/") && !targetUrl.startsWith("//")) {
+      const target = new URL(targetUrl, window.location.origin);
+      target.searchParams.set("notificationId", notification._id);
+      navigate(`${target.pathname}${target.search}${target.hash}`, { replace: true });
+      return;
+    }
+
     if (orderId) {
-      navigate(`/admin/dashboard?panel=orders&orderId=${orderId}`);
+      navigate(`/admin/dashboard?panel=orders&orderId=${orderId}&notificationId=${notification._id}`, { replace: true });
     } else {
-      navigate("/admin/dashboard?panel=orders");
+      navigate(`/admin/dashboard?panel=orders&notificationId=${notification._id}`, { replace: true });
     }
   };
 
@@ -240,8 +259,10 @@ function Navbar({ space }) {
       setNotifications((items) =>
         items.map((item) => (item._id === id ? { ...item, read: true } : item))
       );
+      return true;
     } catch (error) {
       console.error("Erreur marquage notification lue:", error);
+      return false;
     }
   };
 
@@ -266,7 +287,7 @@ function Navbar({ space }) {
 
   if (isGrosSpace) {
     return (
-      <header className="site-navbar gros-navbar">
+      <header className={`site-navbar gros-navbar${hideGrosNavbar ? " gros-navbar-hidden" : ""}`}>
         <button className="navbar-brand" type="button" onClick={() => navigate("/gros")}>
           <img
             src="/logo192.png"

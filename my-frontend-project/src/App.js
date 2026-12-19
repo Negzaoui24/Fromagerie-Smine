@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import Register from "./components/Register";
 import Login from "./components/Login";
 import ForgotPassword from "./components/ForgotPassword";
@@ -8,7 +8,7 @@ import Home from "./pages/Home";
 import AdminDashboard from "./pages/AdminDashboard";
 import GrosPage from "./pages/gros";
 import LoginSelection from "./pages/LoginSelection";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import Navbar from "./pages/Navbar";
 import ClientDashboard from "./pages/ClientDashboard";
 import ProductDetails from "./pages/ProductDetails";
@@ -17,14 +17,57 @@ import { Elements } from "@stripe/react-stripe-js";
 import CheckoutForm from "./pages/CheckoutForm";
 import ProtectedRoute from "./components/ProtectedRoute";
 import OfflineBanner from "./components/OfflineBanner";
+import api from "./api";
 
 const stripePromise = loadStripe(
   process.env.REACT_APP_STRIPE_PUBLISHABLE_KEY || "pk_test_placeholder"
 );
 
+function NotificationNavigationBridge() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return undefined;
+
+    const handleServiceWorkerMessage = async (event) => {
+      if (event.data?.type !== "navigate-to-notification") return;
+      const target = new URL(event.data.url || "/", window.location.origin);
+      if (target.origin !== window.location.origin) return;
+
+      const notificationId =
+        event.data.notificationId || target.searchParams.get("notificationId");
+      if (notificationId) {
+        try {
+          await api.patch(`/notifications/${encodeURIComponent(notificationId)}/read`);
+        } catch (error) {
+          if ([403, 404].includes(error.response?.status)) {
+            console.error("La notification push ne correspond pas à cet utilisateur.");
+            return;
+          }
+          if (error.response?.status !== 401) {
+            console.error("Impossible de marquer la notification push comme lue:", error);
+          }
+        }
+      }
+
+      navigate(`${target.pathname}${target.search}${target.hash}`, {
+        replace: true,
+        state: location.state
+      });
+    };
+
+    navigator.serviceWorker.addEventListener("message", handleServiceWorkerMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", handleServiceWorkerMessage);
+  }, [location.state, navigate]);
+
+  return null;
+}
+
 const App = () => {
   return (
     <>
+      <NotificationNavigationBridge />
       <OfflineBanner />
       <Routes>
         <Route path="/" element={<Navigate to="/client/home" replace />} />
@@ -70,7 +113,7 @@ const App = () => {
       } />
 
       <Route path="/commercial" element={
-        <ProtectedRoute requiredRoles={["commercial", "admin", "super_admin"]} loginPath="/commercial/login">
+        <ProtectedRoute requiredRoles={["commercial", "admin", "super_admin"]} loginPath="/Login?target=commercial">
           <>
             <Navbar space="admin" />
             <AdminDashboard />
@@ -79,7 +122,7 @@ const App = () => {
       } />
 
       <Route path="/gros" element={
-        <ProtectedRoute requiredRoles={["user", "gros"]} loginPath="/gros/login">
+        <ProtectedRoute requiredRoles={["user", "gros"]} loginPath="/Login?target=gros">
           <>
             <Navbar space="gros" />
             <GrosPage />

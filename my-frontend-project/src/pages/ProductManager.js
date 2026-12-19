@@ -226,10 +226,10 @@ const ProductManager = () => {
   const progress = countCompletedSections();
 
   // Récupérer tous les produits (GET /products)
-  const fetchProducts = useCallback(async (archived = archiveFilter) => {
+  const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await api.get(buildApiUrl(`/produits/admin?archived=${archived}`));
+      const { data } = await api.get(buildApiUrl("/produits/admin?archived=all"));
       if (data.status === "ok" && data.produits) {
         setProducts(data.produits);
       } else {
@@ -241,7 +241,7 @@ const ProductManager = () => {
     } finally {
       setLoading(false);
     }
-  }, [archiveFilter]);
+  }, []);
 
   const fetchCategories = async () => {
     try {
@@ -272,16 +272,31 @@ const ProductManager = () => {
   };
 
   useEffect(() => {
-    fetchProducts(archiveFilter);
+    fetchProducts();
+  }, [fetchProducts]);
+
+  useEffect(() => {
     setSelectedProductIds([]);
-  }, [archiveFilter, fetchProducts]);
+  }, [archiveFilter]);
 
   useEffect(() => {
     fetchCategories();
     fetchSubCategories();
   }, []);
 
-  const displayedProducts = products.filter((product) => {
+  const activeProducts = products.filter((product) => product.isArchived !== true);
+  const archivedProducts = products.filter((product) => product.isArchived === true);
+  const pinnedProducts = activeProducts
+    .filter((product) => product.pinned)
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+  const viewProducts = archiveFilter === "true"
+    ? archivedProducts
+    : archiveFilter === "pinned"
+      ? pinnedProducts
+      : archiveFilter === "all"
+        ? products
+        : activeProducts;
+  const displayedProducts = viewProducts.filter((product) => {
     const search = searchText.trim().toLowerCase();
     if (!search) return true;
 
@@ -297,9 +312,6 @@ const ProductManager = () => {
       String(product.quantite).includes(search)
     );
   });
-  const pinnedProducts = products
-    .filter((product) => product.pinned && product.isArchived !== true)
-    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 
   const handleTogglePin = async (product) => {
     const pinned = !product.pinned;
@@ -349,10 +361,10 @@ const ProductManager = () => {
       nextPinned[nextIndex],
       nextPinned[currentIndex]
     ];
-    const nextProducts = [
-      ...nextPinned.map((product, index) => ({ ...product, position: index + 1 })),
-      ...products.filter((product) => !product.pinned)
-    ];
+    const updatedPinned = new Map(
+      nextPinned.map((product, index) => [product._id, { ...product, position: index + 1 }])
+    );
+    const nextProducts = products.map((product) => updatedPinned.get(product._id) || product);
 
     setProducts(nextProducts);
     setReorderingPinned(true);
@@ -610,7 +622,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
         text: shouldArchive ? "Produit archivé avec succès." : "Produit désarchivé avec succès.",
         type: "success"
       });
-      await fetchProducts(archiveFilter);
+      await fetchProducts();
     } catch (err) {
       setMessage({
         text: err.response?.data?.msg || err.message || "Impossible de modifier l'archivage du produit.",
@@ -649,7 +661,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
         text: shouldArchive ? "Produits archivés avec succès." : "Produits désarchivés avec succès.",
         type: "success"
       });
-      await fetchProducts(archiveFilter);
+      await fetchProducts();
     } catch (err) {
       setMessage({
         text: err.response?.data?.msg || err.message || "Impossible de modifier les produits sélectionnés.",
@@ -668,6 +680,9 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
     );
   };
 
+  const pinnedPosition = (productId) =>
+    pinnedProducts.findIndex((product) => product._id === productId);
+
   return (
     <Container maxWidth="md" sx={{ py: 4 }}>
       <Typography variant="h4" sx={{ mb: 3, fontWeight: "bold" }}>
@@ -684,73 +699,11 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
           {message.text}
         </Alert>
       )}
-      <Paper
-        variant="outlined"
-        sx={{
-          mb: 3,
-          p: { xs: 1.5, sm: 2 },
-          width: "100%",
-          minWidth: 0,
-          boxSizing: "border-box"
-        }}
-      >
-        <Typography variant="h6" sx={{ fontWeight: "bold", mb: 0.5 }}>
-          Ordre d'affichage
+      {archiveFilter === "pinned" && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          Les produits épinglés apparaissent en premier sur les pages client et gros. Utilisez les flèches dans la liste pour modifier leur ordre.
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          Les produits épinglés apparaissent en premier sur les pages client et gros.
-        </Typography>
-        {pinnedProducts.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
-            Aucun produit épinglé.
-          </Typography>
-        ) : (
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
-            {pinnedProducts.map((product, index) => (
-              <Box
-                key={product._id}
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 1,
-                  minWidth: 0,
-                  maxWidth: "100%",
-                  p: 1,
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 1
-                }}
-              >
-                <Typography sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                  {index + 1}. {product.name}
-                </Typography>
-                <Box sx={{ display: "flex", flexShrink: 0, gap: 0.5 }}>
-                  <IconButton
-                    aria-label={`Monter ${product.name}`}
-                    onClick={() => handleMovePinnedProduct(product._id, -1)}
-                    disabled={index === 0 || reorderingPinned || pinningProductIds.length > 0}
-                    sx={{ width: 40, height: 40, minWidth: 40, minHeight: 40 }}
-                  >
-                    <ArrowUpward />
-                  </IconButton>
-                  <IconButton
-                    aria-label={`Descendre ${product.name}`}
-                    onClick={() => handleMovePinnedProduct(product._id, 1)}
-                    disabled={
-                      index === pinnedProducts.length - 1 ||
-                      reorderingPinned ||
-                      pinningProductIds.length > 0
-                    }
-                    sx={{ width: 40, height: 40, minWidth: 40, minHeight: 40 }}
-                  >
-                    <ArrowDownward />
-                  </IconButton>
-                </Box>
-              </Box>
-            ))}
-          </Box>
-        )}
-      </Paper>
+      )}
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, alignItems: "center", mb: 3 }}>
         <Button
           variant="contained"
@@ -777,16 +730,33 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
           sx={{ minWidth: 240 }}
         />
       </Box>
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, alignItems: "center", mb: 3 }}>
+      <Box
+        role="tablist"
+        aria-label="Filtres des produits"
+        sx={{
+          display: "flex",
+          flexWrap: { xs: "nowrap", sm: "wrap" },
+          overflowX: { xs: "auto", sm: "visible" },
+          gap: 1,
+          alignItems: "center",
+          mb: 3,
+          pb: { xs: 1, sm: 0 },
+          WebkitOverflowScrolling: "touch"
+        }}
+      >
         {[
-          { value: "false", label: "Actifs" },
-          { value: "true", label: "Archivés" },
-          { value: "all", label: "Tous" }
+          { value: "false", label: `Actifs (${activeProducts.length})` },
+          { value: "true", label: `Archivés (${archivedProducts.length})` },
+          { value: "pinned", label: `Épinglés (${pinnedProducts.length})` },
+          { value: "all", label: `Tous (${products.length})` }
         ].map((filter) => (
           <Button
             key={filter.value}
+            role="tab"
+            aria-selected={archiveFilter === filter.value}
             variant={archiveFilter === filter.value ? "contained" : "outlined"}
             onClick={() => setArchiveFilter(filter.value)}
+            sx={{ minHeight: 44, minWidth: "max-content", flexShrink: 0 }}
           >
             {filter.label}
           </Button>
@@ -1463,6 +1433,34 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                           sx={{ alignSelf: "flex-start", maxWidth: "100%" }}
                         />
                       )}
+                      {product.pinned && product.isArchived !== true && (
+                        <Box sx={{ display: "flex", gap: 0.5 }}>
+                          <IconButton
+                            aria-label={`Monter ${product.name}`}
+                            onClick={() => handleMovePinnedProduct(product._id, -1)}
+                            disabled={
+                              pinnedPosition(product._id) === 0 ||
+                              reorderingPinned ||
+                              pinningProductIds.length > 0
+                            }
+                            sx={{ width: 44, height: 44 }}
+                          >
+                            <ArrowUpward />
+                          </IconButton>
+                          <IconButton
+                            aria-label={`Descendre ${product.name}`}
+                            onClick={() => handleMovePinnedProduct(product._id, 1)}
+                            disabled={
+                              pinnedPosition(product._id) === pinnedProducts.length - 1 ||
+                              reorderingPinned ||
+                              pinningProductIds.length > 0
+                            }
+                            sx={{ width: 44, height: 44 }}
+                          >
+                            <ArrowDownward />
+                          </IconButton>
+                        </Box>
+                      )}
                       <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end" }}>
                         <Button
                           size="small"
@@ -1602,6 +1600,34 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                         color="primary"
                         sx={{ display: "flex", width: "fit-content", mb: 1 }}
                       />
+                    )}
+                    {product.pinned && product.isArchived !== true && (
+                      <Box sx={{ display: "flex", gap: 0.5, mb: 1 }}>
+                        <IconButton
+                          aria-label={`Monter ${product.name}`}
+                          onClick={() => handleMovePinnedProduct(product._id, -1)}
+                          disabled={
+                            pinnedPosition(product._id) === 0 ||
+                            reorderingPinned ||
+                            pinningProductIds.length > 0
+                          }
+                          sx={{ width: 44, height: 44 }}
+                        >
+                          <ArrowUpward />
+                        </IconButton>
+                        <IconButton
+                          aria-label={`Descendre ${product.name}`}
+                          onClick={() => handleMovePinnedProduct(product._id, 1)}
+                          disabled={
+                            pinnedPosition(product._id) === pinnedProducts.length - 1 ||
+                            reorderingPinned ||
+                            pinningProductIds.length > 0
+                          }
+                          sx={{ width: 44, height: 44 }}
+                        >
+                          <ArrowDownward />
+                        </IconButton>
+                      </Box>
                     )}
                     <IconButton
                       aria-label="Modifier le produit"

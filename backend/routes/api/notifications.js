@@ -37,17 +37,18 @@ router.get("/", authMiddleware, async (req, res) => {
 
 router.patch("/:id/read", authMiddleware, async (req, res) => {
   try {
-    // Convert IDs to ObjectId for proper matching
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ status: "notok", msg: "Notification introuvable." });
+    }
+
     const userId = new mongoose.Types.ObjectId(req.user.id);
     const notificationId = new mongoose.Types.ObjectId(req.params.id);
-    
-    const notification = await Notification.findOne({
-      _id: notificationId,
-      recipient: userId
-    });
-
+    const notification = await Notification.findById(notificationId);
     if (!notification) {
       return res.status(404).json({ status: "notok", msg: "Notification introuvable." });
+    }
+    if (String(notification.recipient) !== String(userId)) {
+      return res.status(403).json({ status: "forbidden", msg: "Cette notification ne vous appartient pas." });
     }
 
     notification.read = true;

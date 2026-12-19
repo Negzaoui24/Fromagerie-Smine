@@ -158,6 +158,7 @@ function AdminDashboard() {
   useEffect(() => {
     const panelParam = searchParams.get("panel");
     const orderIdParam = searchParams.get("orderId");
+    const notificationId = searchParams.get("notificationId");
 
     if (panelParam === "orders" && canViewOrders) {
       setActivePanel("orders");
@@ -170,6 +171,12 @@ function AdminDashboard() {
     }
     if (orderIdParam) {
       setHighlightOrderId(orderIdParam);
+    }
+    if (notificationId) {
+      api.patch(`/notifications/${encodeURIComponent(notificationId)}/read`)
+        .catch((error) => {
+          console.error("Impossible de marquer la notification comme lue:", error);
+        });
     }
   }, [searchParams, canViewOrders, canViewUsers, canCreateAdmin]);
 
@@ -217,13 +224,14 @@ function AdminDashboard() {
     if (typeof window !== "undefined" && "Notification" in window) {
       const pushPermissionGranted = Notification.permission === "granted";
       setPushEnabled(pushPermissionGranted);
-      if (pushPermissionGranted && canCreateAdmin) {
+      if (pushPermissionGranted && (canCreateAdmin || isCommercialUser)) {
         subscribeToPush(buildApiUrl(""), localStorage.getItem("token") || "")
-          .catch((error) => console.error("Erreur synchronisation abonnement push admin:", error));
+          .catch((error) => console.error("Erreur synchronisation abonnement push:", error));
       }
+
     }
 
-  }, [canCreateAdmin]);
+  }, [canCreateAdmin, isCommercialUser]);
 
   const activeConfig = useMemo(
     () => visiblePanels.find((panel) => panel.id === activePanel),
