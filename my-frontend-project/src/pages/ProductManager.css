@@ -1,3 +1,20 @@
+.product-manager-list-screen {
+  scroll-margin-top: 72px;
+}
+
+.product-manager-highlighted {
+  outline: 2px solid var(--rouge, #c62828);
+  outline-offset: -2px;
+}
+
+.product-manager-mobile-card.product-manager-highlighted {
+  background-color: var(--rouge-clair, #fff0f0);
+}
+
+.MuiTableRow-root.product-manager-highlighted > .MuiTableCell-root {
+  background-color: var(--rouge-clair, #fff0f0);
+}
+
 @media (max-width: 600px) {
   .product-manager-mobile-grid-item {
     min-width: 0;

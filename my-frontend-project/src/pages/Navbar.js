@@ -38,17 +38,69 @@ function SocialIcon({ type }) {
   );
 }
 
-function MenuIcon({ open }) {
-  if (open) {
-    return <span className="hamburger-icon">✕</span>;
-  }
-
+function HeaderUserMenu({
+  buttonRef,
+  open,
+  onToggle,
+  buttonClassName = "",
+  dropdownClassName = "",
+  items,
+  greeting,
+  socialLinks = []
+}) {
   return (
-    <span className="hamburger-lines" aria-hidden="true">
-      <span></span>
-      <span></span>
-      <span></span>
-    </span>
+    <>
+      <button
+        ref={buttonRef}
+        className={`navbar-menu-button ${buttonClassName}`.trim()}
+        onClick={onToggle}
+        type="button"
+        aria-label={open ? "Fermer le menu utilisateur" : "Ouvrir le menu utilisateur"}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-controls="navbar-user-menu"
+      >
+        <span className="navbar-menu-icon-desktop" aria-hidden="true">{open ? "×" : "☰"}</span>
+        <span className="navbar-menu-icon-mobile" aria-hidden="true">{open ? "×" : "⋮"}</span>
+      </button>
+      {open && (
+        <div
+          className={`navbar-dropdown ${dropdownClassName}`.trim()}
+          id="navbar-user-menu"
+          role="menu"
+        >
+          {greeting && <div className="navbar-menu-greeting" role="presentation">{greeting}</div>}
+          {items.map((item) => (
+            <button
+              key={item.key}
+              className={`nav-link${item.isDestructive ? " logout-link" : ""}`}
+              onClick={item.onClick}
+              type="button"
+              role="menuitem"
+            >
+              {item.label}
+            </button>
+          ))}
+          {socialLinks.length > 0 && (
+            <div className="social-links-group navbar-dropdown-socials">
+              {socialLinks.map((link) => (
+                <a
+                  key={link.label}
+                  className="social-icon-button"
+                  href={link.external}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={link.label}
+                  title={link.label}
+                >
+                  <SocialIcon type={link.type} />
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -90,11 +142,6 @@ function Navbar({ space }) {
 
   const handleMenuClick = (callback) => {
     callback();
-    setMenuOpen(false);
-  };
-
-  const openExternalLink = (url) => {
-    window.open(url, "_blank", "noopener,noreferrer");
     setMenuOpen(false);
   };
 
@@ -207,6 +254,21 @@ function Navbar({ space }) {
     : isGrosSpace ? "Vente en gros" : "Fromagerie Smine";
   const showGrosLinkInClientMenu = isClientSpace && location.pathname !== "/client/home";
   const showClientDashboardLink = isClientSpace && location.pathname !== "/client/home";
+  const guestMenuItems = [
+    {
+      key: "login",
+      label: "Se connecter",
+      onClick: () => handleMenuClick(goToLogin)
+    },
+    {
+      key: "contact",
+      label: "Contactez-nous",
+      onClick: () =>
+        handleMenuClick(() =>
+          scrollToSection({ sectionId: "contact", sectionPath: "/client/home" })
+        )
+    }
+  ];
   const links = isAdminSpace
     ? []
     : isGrosSpace
@@ -216,17 +278,8 @@ function Navbar({ space }) {
         ]
       : [
           { label: "Contactez-nous", sectionId: "contact", sectionPath: "/client/home" },
-          ...(
-            isAuthenticated
-              ? [
-                  ...(showClientDashboardLink ? [{ label: "Espace Client", to: "/client/dashboard" }] : []),
-                  ...(showGrosLinkInClientMenu ? [{ label: "Vente en gros", to: "/gros" }] : [])
-                ]
-              : [
-                  { label: "Se connecter", to: "/login" },
-                  { label: "Créer un compte", to: "/register" }
-                ]
-          )
+          ...(showClientDashboardLink ? [{ label: "Espace Client", to: "/client/dashboard" }] : []),
+          ...(showGrosLinkInClientMenu ? [{ label: "Vente en gros", to: "/gros" }] : [])
         ];
   const socialLinks =
     isClientSpace || isGrosSpace
@@ -270,9 +323,52 @@ function Navbar({ space }) {
     navigate("/gros#orders");
   };
 
-  const openLoginPage = () => {
-    goToLogin();
-  };
+  const menuItems = !isAuthenticated
+    ? guestMenuItems
+    : isGrosSpace
+      ? [
+          { key: "orders", label: "Mes demandes", onClick: () => handleMenuClick(goToGrosOrders) },
+          {
+            key: "profile",
+            label: "Modifier mes données",
+            onClick: () => handleMenuClick(() => navigate("/profile"))
+          },
+          {
+            key: "logout",
+            label: "Se déconnecter",
+            isDestructive: true,
+            onClick: () => handleMenuClick(handleLogout)
+          }
+        ]
+      : [
+          ...links.map((link) => ({
+            key: link.to || link.sectionId || link.label,
+            label: link.label,
+            onClick: () => {
+              if (link.sectionId) {
+                handleMenuClick(() => scrollToSection(link));
+                return;
+              }
+              handleMenuClick(() => navigate(link.to));
+            }
+          })),
+          ...(!isSuperviseur
+            ? [{
+                key: "profile",
+                label: "Modifier mes données",
+                onClick: () => handleMenuClick(() => navigate("/profile"))
+              }]
+            : []),
+          {
+            key: "logout",
+            label: "Se déconnecter",
+            isDestructive: true,
+            onClick: () => handleMenuClick(handleLogout)
+          }
+        ];
+
+  const menuGreeting =
+    isClientSpace && isAuthenticated ? `Bonjour, ${name || "vous"}` : "";
 
   const markNotificationRead = async (id) => {
     try {
@@ -344,78 +440,15 @@ function Navbar({ space }) {
             ))}
           </div>
 
-          {/* Menu utilisateur regroupant les demandes et les liens du compte. */}
-          <button
-            ref={menuButtonRef}
-            className="navbar-menu-button gros-menu-button"
-            onClick={() => setMenuOpen(!menuOpen)}
-            type="button"
-            aria-label="Ouvrir le menu utilisateur"
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
-            aria-controls="navbar-user-menu"
-          >
-            <MenuIcon open={menuOpen} />
-          </button>
-
-          {menuOpen && (
-            <div className="navbar-dropdown gros-navbar-dropdown" id="navbar-user-menu" role="menu">
-              <button
-                className="nav-link"
-                onClick={() => handleMenuClick(goToGrosOrders)}
-                type="button"
-                role="menuitem"
-              >
-                Mes demandes
-              </button>
-              {isAuthenticated ? (
-                <>
-                  <button
-                    className="nav-link"
-                    onClick={() => handleMenuClick(() => navigate("/profile"))}
-                    type="button"
-                    role="menuitem"
-                  >
-                    Modifier mes données
-                  </button>
-                  <button
-                    className="nav-link logout-link"
-                    onClick={() => handleMenuClick(handleLogout)}
-                    type="button"
-                    role="menuitem"
-                  >
-                    Se déconnecter
-                  </button>
-                </>
-              ) : (
-                <button
-                  className="nav-link"
-                  onClick={() => handleMenuClick(goToLogin)}
-                  type="button"
-                  role="menuitem"
-                >
-                  Se connecter
-                </button>
-              )}
-              {socialLinks.length > 0 && (
-                <div className="social-links-group navbar-dropdown-socials">
-                  {socialLinks.map((link) => (
-                    <a
-                      key={link.label}
-                      className="social-icon-button"
-                      href={link.external}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={link.label}
-                      title={link.label}
-                    >
-                      <SocialIcon type={link.type} />
-                    </a>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          <HeaderUserMenu
+            buttonRef={menuButtonRef}
+            open={menuOpen}
+            onToggle={() => setMenuOpen((isOpen) => !isOpen)}
+            buttonClassName="gros-menu-button"
+            dropdownClassName="gros-navbar-dropdown"
+            items={menuItems}
+            socialLinks={isAuthenticated ? socialLinks : []}
+          />
         </div>
       </header>
     );
@@ -495,16 +528,6 @@ function Navbar({ space }) {
             )}
           </div>
         )}
-        {!token && (
-          <button
-            type="button"
-            className="navbar-space-link navbar-space-link-secondary"
-            onClick={openLoginPage}
-          >
-            Se connecter
-          </button>
-        )}
-
         {socialLinks.length > 0 && (
           <div className="social-links-group">
             {socialLinks.map((link) => (
@@ -522,111 +545,15 @@ function Navbar({ space }) {
             ))}
           </div>
         )}
-        <button
-          ref={menuButtonRef}
-          className="navbar-menu-button"
-          onClick={() => setMenuOpen(!menuOpen)}
-          type="button"
-          aria-label="Ouvrir le menu utilisateur"
-          aria-expanded={menuOpen}
-          aria-haspopup="menu"
-          aria-controls="navbar-user-menu"
-        >
-          <span className="hamburger-icon">{menuOpen ? "✕" : "☰"}</span>
-        </button>
-
-        {menuOpen && (
-          <div className="navbar-dropdown" id="navbar-user-menu" role="menu">
-            {isClientSpace && isAuthenticated && (
-              <div className="navbar-menu-greeting" role="presentation">
-                Bonjour, {name || "vous"}
-              </div>
-            )}
-            {links.map((link) => (
-              <button
-                key={link.to || link.external || link.sectionId || link.label}
-                className="nav-link"
-                role="menuitem"
-                onClick={() => {
-                  if (link.external) {
-                    openExternalLink(link.external);
-                    return;
-                  }
-
-                  if (link.sectionId) {
-                    handleMenuClick(() => scrollToSection(link));
-                    return;
-                  }
-
-                  handleMenuClick(() => navigate(link.to));
-                }}
-                type="button"
-              >
-                {link.label}
-              </button>
-            ))}
-            {token ? (
-              <>
-                {!isSuperviseur && (
-                  <button
-                    className="nav-link"
-                    onClick={() => handleMenuClick(() => navigate("/profile"))}
-                    type="button"
-                    role="menuitem"
-                  >
-                    Modifier mes données
-                  </button>
-                )}
-                <button
-                  className="nav-link logout-link"
-                  onClick={() => handleMenuClick(handleLogout)}
-                  type="button"
-                  role="menuitem"
-                >
-                  Se déconnecter
-                </button>
-              </>
-            ) : (
-              isGrosSpace && (
-                <>
-                  <button
-                    className="nav-link"
-                    onClick={() => handleMenuClick(openLoginPage)}
-                    type="button"
-                    role="menuitem"
-                  >
-                    Se connecter
-                  </button>
-                  <button
-                    className="nav-link"
-                    onClick={() => handleMenuClick(() => navigate("/register?target=gros"))}
-                    type="button"
-                    role="menuitem"
-                  >
-                    Créer un compte
-                  </button>
-                </>
-              )
-            )}
-            {socialLinks.length > 0 && (
-              <div className="social-links-group navbar-dropdown-socials">
-                {socialLinks.map((link) => (
-                  <a
-                    key={link.label}
-                    className="social-icon-button"
-                    href={link.external}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={link.label}
-                    title={link.label}
-                  >
-                    <SocialIcon type={link.type} />
-                  </a>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        <HeaderUserMenu
+          buttonRef={menuButtonRef}
+          open={menuOpen}
+          onToggle={() => setMenuOpen((isOpen) => !isOpen)}
+          buttonClassName="client-menu-button"
+          items={menuItems}
+          greeting={menuGreeting}
+          socialLinks={isAuthenticated ? socialLinks : []}
+        />
       </div>
     </header>
   );

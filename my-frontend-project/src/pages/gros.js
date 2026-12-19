@@ -1062,7 +1062,7 @@ function GrosPage() {
               className="commercial-btn commercial-btn-secondary"
               onClick={() => navigate("/gros/login")}
             >
-              Login client gros
+              Se connecter à l’espace gros
             </button>
           </div>
         )}

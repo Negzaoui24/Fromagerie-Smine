@@ -173,6 +173,8 @@ const ProductManager = () => {
   const [expandedProductId, setExpandedProductId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ text: "", type: "" });
+  const [highlightedProductId, setHighlightedProductId] = useState(null);
+  const [recentlySavedProductId, setRecentlySavedProductId] = useState(null);
   const [pinningProductIds, setPinningProductIds] = useState([]);
   const [reorderingPinned, setReorderingPinned] = useState(false);
   const [searchText, setSearchText] = useState("");
@@ -190,6 +192,9 @@ const ProductManager = () => {
   const [addSuccess, setAddSuccess] = useState(false);
   const addSubmissionLock = useRef(false);
   const updateSubmissionLock = useRef(false);
+  const productListRef = useRef(null);
+  const highlightTimeoutRef = useRef(null);
+  const messageTimeoutRef = useRef(null);
 
   const requireAllProductFields = settings.requireAllProductFields;
 
@@ -296,17 +301,66 @@ const ProductManager = () => {
     setLoading(true);
     try {
       const { data } = await api.get(buildApiUrl("/produits/admin?archived=all"));
-      if (data.status === "ok" && data.produits) {
+      if (data.status === "ok" && Array.isArray(data.produits)) {
         setProducts(data.produits);
+        return true;
       } else {
         setProducts([]);
+        setMessage({ text: data.msg || "Impossible de charger les produits.", type: "error" });
+        return false;
       }
     } catch (err) {
       console.error("Erreur lors du chargement:", err);
       setMessage({ text: "Erreur de connexion au serveur", type: "error" });
+      return false;
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  const returnToProductList = async ({ productId = null, successMessage = "" } = {}) => {
+    setShowAddForm(false);
+    setOpen(false);
+    setEditingId(null);
+    setAddSuccess(false);
+    setArchiveFilter("false");
+    setSearchText("");
+    setSelectedProductIds([]);
+    setDuplicateArchivedProduct(null);
+    setFormErrors({});
+    setRecentlySavedProductId(null);
+    setHighlightedProductId(null);
+    setMessage({ text: "", type: "" });
+
+    if (highlightTimeoutRef.current) window.clearTimeout(highlightTimeoutRef.current);
+    if (messageTimeoutRef.current) window.clearTimeout(messageTimeoutRef.current);
+
+    const refreshed = await fetchProducts();
+    if (refreshed && productId) {
+      setHighlightedProductId(productId);
+      highlightTimeoutRef.current = window.setTimeout(
+        () => setHighlightedProductId(null),
+        2000
+      );
+    }
+
+    if (refreshed && successMessage) {
+      setMessage({ text: successMessage, type: "success" });
+      messageTimeoutRef.current = window.setTimeout(() => {
+        setMessage((current) =>
+          current.text === successMessage ? { text: "", type: "" } : current
+        );
+      }, 4000);
+    }
+
+    window.requestAnimationFrame(() => {
+      productListRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+    });
+  };
+
+  useEffect(() => () => {
+    if (highlightTimeoutRef.current) window.clearTimeout(highlightTimeoutRef.current);
+    if (messageTimeoutRef.current) window.clearTimeout(messageTimeoutRef.current);
   }, []);
 
   const fetchCategories = async () => {
@@ -500,6 +554,7 @@ const ProductManager = () => {
       
       if (data.status === "ok") {
         setMessage({ text: "Produit ajouté avec succès", type: "success" });
+        setRecentlySavedProductId(data.produit?._id || null);
         setForm((current) => ({
           name: "",
           description: "",
@@ -640,14 +695,15 @@ const ProductManager = () => {
       console.log("Réponse du serveur:", data);
       
       if (data.status === "ok") {
-        setMessage({ text: "Produit modifié avec succès", type: "success" });
         try {
           window.sessionStorage.removeItem(getDraftKey("edit", editingId));
         } catch (storageError) {
           console.warn("Impossible de supprimer le brouillon du produit:", storageError);
         }
-        setOpen(false);
-        await fetchProducts();
+        await returnToProductList({
+          productId: editingId,
+          successMessage: "Produit modifié"
+        });
       } else {
         setMessage({ text: data.msg || "Erreur lors de la modification", type: "error" });
       }
@@ -774,14 +830,12 @@ const ProductManager = () => {
     pinnedProducts.findIndex((product) => product._id === productId);
 
   const isEditingProduct = open && Boolean(editingId);
-  const closeProductForm = () => {
-    setShowAddForm(false);
-    setOpen(false);
-    setEditingId(null);
-    setFormErrors({});
-    setDuplicateArchivedProduct(null);
-    setAddSuccess(false);
-  };
+  const closeProductForm = () => returnToProductList({ productId: editingId });
+  const viewSavedProductList = () =>
+    returnToProductList({
+      productId: recentlySavedProductId,
+      successMessage: "Produit ajouté"
+    });
   const unarchiveDuplicateProduct = async () => {
     if (!duplicateArchivedProduct) return;
     const unarchived = await handleArchiveProduct(duplicateArchivedProduct);
@@ -798,6 +852,7 @@ const ProductManager = () => {
     setAddError("");
     setFormErrors({});
     setDuplicateArchivedProduct(null);
+    setRecentlySavedProductId(null);
   };
 
   if (showAddForm || open) {
@@ -822,13 +877,18 @@ const ProductManager = () => {
         onBack={closeProductForm}
         addSuccess={!isEditingProduct && addSuccess}
         onAddAnother={addAnotherProduct}
-        onViewList={closeProductForm}
+        onViewList={viewSavedProductList}
       />
     );
   }
 
   return (
-    <Container maxWidth="md" sx={{ py: 4 }}>
+    <Container
+      ref={productListRef}
+      maxWidth="md"
+      className="product-manager-list-screen"
+      sx={{ py: 4 }}
+    >
       <Typography variant="h4" sx={{ mb: 3, fontWeight: "bold" }}>
         Gestion des Produits
       </Typography>
@@ -1471,7 +1531,10 @@ const ProductManager = () => {
             <Grid container spacing={1} className="product-manager-mobile-grid">
               {displayedProducts.map((product) => (
                 <Grid item xs={6} key={product._id} className="product-manager-mobile-grid-item">
-                  <Card variant="outlined" className="product-manager-mobile-card">
+                  <Card
+                    variant="outlined"
+                    className={`product-manager-mobile-card${product._id === highlightedProductId ? " product-manager-highlighted" : ""}`}
+                  >
                     {archiveFilter !== "all" && (
                       <FormControlLabel
                         control={
@@ -1671,7 +1734,11 @@ const ProductManager = () => {
             </TableHead>
             <TableBody>
               {displayedProducts.map((product) => (
-                <TableRow key={product._id} hover>
+                <TableRow
+                  key={product._id}
+                  hover
+                  className={product._id === highlightedProductId ? "product-manager-highlighted" : ""}
+                >
                   {archiveFilter !== "all" && (
                     <TableCell padding="checkbox">
                       <Checkbox

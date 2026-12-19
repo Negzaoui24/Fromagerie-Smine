@@ -1,8 +1,8 @@
 @import "../tokens.css";
 
 .product-form-screen {
+  --barre-action: calc(64px + env(safe-area-inset-bottom, 0px));
   --product-form-keyboard-inset: 0px;
-  --product-form-footer-space: calc(80px + env(safe-area-inset-bottom, 0px) + var(--product-form-keyboard-inset));
   position: fixed;
   z-index: 1500;
   inset: 0;
@@ -10,7 +10,6 @@
   flex-direction: column;
   width: 100%;
   height: 100vh;
-  height: 100dvh;
   overflow: hidden;
   background: var(--blanc);
   color: var(--encre);
@@ -60,10 +59,11 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  margin-bottom: var(--product-form-keyboard-inset);
   overscroll-behavior: contain;
-  padding: 20px 16px var(--product-form-footer-space);
+  padding: 20px 16px calc(var(--barre-action) + 16px);
   scroll-padding-top: 16px;
-  scroll-padding-bottom: var(--product-form-footer-space);
+  scroll-padding-bottom: calc(var(--barre-action) + 16px);
   -webkit-overflow-scrolling: touch;
 }
 
@@ -83,6 +83,11 @@
   padding: 0 0 20px;
   border: 0;
   border-bottom: 1px solid var(--bordure);
+}
+
+.product-form-more {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .product-form-section-title {
@@ -525,10 +530,12 @@
   position: fixed;
   z-index: 2;
   right: 0;
-  bottom: var(--product-form-keyboard-inset);
+  /* Compense l'arrondi subpixel pour garder l'écart visuel sous 16 px. */
+  bottom: calc(var(--product-form-keyboard-inset) + 0.5px);
   left: 0;
-  min-height: 64px;
-  padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
+  height: var(--barre-action);
+  min-height: var(--barre-action);
+  padding: 7px 16px calc(7px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--bordure);
   background: var(--blanc);
 }
@@ -632,10 +639,6 @@
 }
 
 @media (min-width: 700px) {
-  .product-form-screen {
-    --product-form-footer-space: 88px;
-  }
-
   .product-form-scroll-region {
     padding-top: 28px;
   }
