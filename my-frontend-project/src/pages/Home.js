@@ -7,6 +7,7 @@ import CategoryBar from "../components/CategoryBar";
 import ProductCard from "../components/ProductCard";
 import normalizeProductSearchText from "../utils/normalizeProductSearchText";
 import useSettings from "../context/SettingsContext";
+import { getProductCategories, getProductSubCategories } from "../utils/productCategories";
 import "./Home.css";
 
 function Home() {
@@ -89,14 +90,15 @@ function Home() {
   const selectedCategory = categories.find((category) => category._id === selectedCategoryId);
   const normalizedSearch = normalizeProductSearchText(productSearch.trim());
   const filteredProducts = products.filter((product) => {
-    if (selectedCategoryId && product.categorie?._id !== selectedCategoryId) {
+    const productCategories = getProductCategories(product);
+    if (selectedCategoryId && !productCategories.some((category) => category._id === selectedCategoryId)) {
       return false;
     }
 
     return !normalizedSearch || [
       product.name,
-      product.categorie?.nom,
-      product.sousCategorie?.nom
+      ...productCategories.map((category) => category.nom),
+      ...getProductSubCategories(product).map((subCategory) => subCategory.nom)
     ].some((value) => normalizeProductSearchText(value).includes(normalizedSearch));
   });
 

@@ -61,7 +61,12 @@ router.put("/update/:id", authMiddleware, adminOnly, async (req, res) => {
 
 router.delete("/delete/:id", authMiddleware, adminOnly, async (req, res) => {
   try {
-    const productCount = await Produit.countDocuments({ sousCategorie: req.params.id });
+    const productCount = await Produit.countDocuments({
+      $or: [
+        { sousCategories: req.params.id },
+        { sousCategories: { $exists: false }, sousCategorie: req.params.id }
+      ]
+    });
     if (productCount > 0) {
       return res.status(400).json({
         status: "notok",

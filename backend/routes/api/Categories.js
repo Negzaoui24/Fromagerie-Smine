@@ -174,7 +174,12 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.single("image"), asy
 
 router.delete("/delete/:id", authMiddleware, adminOnly, async (req, res) => {
   try {
-    const productCount = await Produit.countDocuments({ categorie: req.params.id });
+    const productCount = await Produit.countDocuments({
+      $or: [
+        { categories: req.params.id },
+        { categories: { $exists: false }, categorie: req.params.id }
+      ]
+    });
     if (productCount > 0) {
       return res.status(400).json({
         status: "notok",

@@ -41,6 +41,13 @@ import api, { buildApiUrl } from "../api";
 import { resolveMediaUrl } from "../config/media";
 import useSettings from "../context/SettingsContext";
 import ProductPhotoCapture from "../components/ProductPhotoCapture";
+import CategoryMultiSelect from "../components/CategoryMultiSelect";
+import {
+  getProductCategories,
+  getProductCategoryIds,
+  getProductSubCategories,
+  getProductSubCategoryIds
+} from "../utils/productCategories";
 import "./ProductManager.css";
 
 const API_URL = buildApiUrl("/produits");
@@ -75,8 +82,8 @@ const ProductManager = () => {
     prixAchat: "",
     prixVente: "",
     unite: "",
-    categorieId: "",
-    sousCategorieId: "",
+    categoryIds: [],
+    subCategoryIds: [],
     images: [],
     venteParGros: false,
     prixVenteGros: "",
@@ -89,8 +96,8 @@ const ProductManager = () => {
     prixAchat: "",
     prixVente: "",
     unite: "",
-    categorieId: "",
-    sousCategorieId: "",
+    categoryIds: [],
+    subCategoryIds: [],
     images: [],
     newImages: [],
     venteParGros: false,
@@ -175,18 +182,18 @@ const ProductManager = () => {
           delete errors.unite;
         }
         break;
-      case "categorieId":
-        if (!value || value === "") {
-          errors.categorieId = "La catégorie est obligatoire";
+      case "categoryIds":
+        if (!value || value.length === 0) {
+          errors.categoryIds = "Au moins une catégorie est obligatoire";
         } else {
-          delete errors.categorieId;
+          delete errors.categoryIds;
         }
         break;
-      case "sousCategorieId":
-        if (requireAllProductFields && (!value || value === "")) {
-          errors.sousCategorieId = "La sous-famille est obligatoire";
+      case "subCategoryIds":
+        if (requireAllProductFields && (!value || value.length === 0)) {
+          errors.subCategoryIds = "La sous-famille est obligatoire";
         } else {
-          delete errors.sousCategorieId;
+          delete errors.subCategoryIds;
         }
         break;
       default:
@@ -210,7 +217,7 @@ const ProductManager = () => {
     let completed = 0;
     if (form.name && form.description) completed++;
     if (form.prixAchat && form.prixVente) completed++;
-    if (form.quantite && form.unite && form.categorieId) completed++;
+    if (form.quantite && form.unite && form.categoryIds.length) completed++;
     if (form.venteParGros ? form.prixVenteGros && form.uniteGros : true) completed++;
     if (form.images.length > 0) completed++;
     return { completed, total: 5 };
@@ -281,8 +288,10 @@ const ProductManager = () => {
     return (
       product.name?.toLowerCase().includes(search) ||
       product.description?.toLowerCase().includes(search) ||
-      product.categorie?.nom?.toLowerCase().includes(search) ||
-      product.sousCategorie?.nom?.toLowerCase().includes(search) ||
+      getProductCategories(product).some((category) => category.nom?.toLowerCase().includes(search)) ||
+      getProductSubCategories(product).some((subCategory) =>
+        subCategory?.nom?.toLowerCase().includes(search)
+      ) ||
       product.unite?.toLowerCase().includes(search) ||
       product.uniteGros?.toLowerCase().includes(search) ||
       String(product.quantite).includes(search)
@@ -378,8 +387,8 @@ const ProductManager = () => {
       return;
     }
 
-    if (!form.categorieId) {
-      setMessage({ text: "Veuillez sélectionner une catégorie.", type: "error" });
+    if (!form.categoryIds.length) {
+      setMessage({ text: "Veuillez sélectionner au moins une catégorie.", type: "error" });
       return;
     }
 
@@ -393,7 +402,7 @@ const ProductManager = () => {
       !form.quantite ||
       !form.prixAchat ||
       !form.unite ||
-      !form.sousCategorieId
+      !form.subCategoryIds.length
     )) {
       setMessage({ text: "Veuillez remplir tous les champs obligatoires et sélectionner une sous-famille.", type: "error" });
       return;
@@ -416,8 +425,6 @@ const ProductManager = () => {
     setIsAdding(true);
     setAddError("");
     try {
-      const categorieId = form.categorieId;
-
       const formData = new FormData();
       formData.append('name', form.name);
       formData.append('description', form.description || "");
@@ -425,8 +432,10 @@ const ProductManager = () => {
       formData.append('prixAchat', form.prixAchat);
       formData.append('prixVente', form.prixVente);
       formData.append('unite', form.unite);
-      formData.append('categorie', categorieId);
-      formData.append('sousCategorie', form.sousCategorieId);
+      formData.append("categories", JSON.stringify(form.categoryIds));
+      formData.append("categorie", form.categoryIds[0]);
+      formData.append("sousCategories", JSON.stringify(form.subCategoryIds));
+      formData.append("sousCategorie", form.subCategoryIds[0] || "");
       formData.append('venteParGros', form.venteParGros);
       formData.append('prixVenteGros', form.prixVenteGros || "");
       formData.append('uniteGros', form.uniteGros || "");
@@ -446,8 +455,8 @@ const ProductManager = () => {
           prixAchat: "",
           prixVente: "",
           unite: "",
-          categorieId: "",
-          sousCategorieId: "",
+          categoryIds: [],
+          subCategoryIds: [],
           images: [],
           venteParGros: false,
           prixVenteGros: "",
@@ -483,8 +492,8 @@ const ProductManager = () => {
       prixAchat: product.prixAchat || "",
       prixVente: product.prixVente || "",
       unite: product.unite || "",
-      categorieId: product.categorie?._id || "",
-      sousCategorieId: product.sousCategorie?._id || "",
+      categoryIds: getProductCategoryIds(product),
+      subCategoryIds: getProductSubCategoryIds(product),
       images: product.images || [],
       newImages: [], // Pour les nouvelles images à ajouter
       venteParGros: product.venteParGros || false,
@@ -504,13 +513,13 @@ if (!editForm.name || !editForm.name.trim()) {
   return;
 }
 
-if (!editForm.sousCategorieId) {
-  setMessage({ text: "Veuillez sélectionner une sous-famille", type: "error" });
+if (!editForm.categoryIds.length) {
+  setMessage({ text: "Veuillez sélectionner au moins une catégorie", type: "error" });
   return;
 }
 
-if (requireAllProductFields && !editForm.categorieId) {
-  setMessage({ text: "Veuillez sélectionner une catégorie", type: "error" });
+if (requireAllProductFields && !editForm.subCategoryIds.length) {
+  setMessage({ text: "Veuillez sélectionner une sous-famille", type: "error" });
   return;
 }
 
@@ -523,8 +532,6 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
     setIsUpdating(true);
     setEditError("");
     try {
-      const categorieId = editForm.categorieId;
-
       const formData = new FormData();
       formData.append('name', editForm.name);
       formData.append('description', editForm.description || "");
@@ -532,8 +539,10 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
       formData.append('prixAchat', editForm.prixAchat);
       formData.append('prixVente', editForm.prixVente);
       formData.append('unite', editForm.unite);
-      formData.append('categorie', categorieId);
-      formData.append('sousCategorie', editForm.sousCategorieId);
+      formData.append("categories", JSON.stringify(editForm.categoryIds));
+      formData.append("categorie", editForm.categoryIds[0]);
+      formData.append("sousCategories", JSON.stringify(editForm.subCategoryIds));
+      formData.append("sousCategorie", editForm.subCategoryIds[0] || "");
       formData.append('venteParGros', editForm.venteParGros);
       formData.append('prixVenteGros', editForm.prixVenteGros || "");
       formData.append('uniteGros', editForm.uniteGros || "");
@@ -1151,60 +1160,37 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
             <Typography variant="h6" sx={{ mb: 2, color: "#1f2937", display: "flex", alignItems: "center", gap: 1 }}>
               🏷️ Catégorie
             </Typography>
-            <TextField
-              fullWidth
-              select
-              SelectProps={{ native: true }}
-              label="Catégorie *"
-              id="category-select"
-              aria-label="Catégorie du produit"
-              aria-describedby={formErrors.categorieId ? "categorieId-error" : undefined}
+            <CategoryMultiSelect
+              label="Catégories"
+              options={categories}
+              selectedIds={form.categoryIds}
+              onChange={(categoryIds) => {
+                setForm((current) => ({ ...current, categoryIds }));
+                validateField("categoryIds", categoryIds);
+              }}
               required
-              value={form.categorieId}
-              onChange={(e) => {
-                setForm({ ...form, categorieId: e.target.value });
-                validateField("categorieId", e.target.value);
+              showPrimary
+            />
+            {formErrors.categoryIds && (
+              <Typography color="error" variant="body2" role="alert">
+                {formErrors.categoryIds}
+              </Typography>
+            )}
+            <CategoryMultiSelect
+              label="Sous-catégories"
+              options={subCategories}
+              selectedIds={form.subCategoryIds}
+              onChange={(subCategoryIds) => {
+                setForm((current) => ({ ...current, subCategoryIds }));
+                validateField("subCategoryIds", subCategoryIds);
               }}
-              error={!!formErrors.categorieId}
-              helperText={formErrors.categorieId || "Sélectionnez une catégorie"}
-              variant="outlined"
-              size="medium"
-              sx={{ minHeight: isMobile ? 56 : "auto" }}
-            >
-              <option value="">-- Sélectionner une catégorie --</option>
-              {categories.map((cat) => (
-                <option key={cat._id} value={cat._id}>
-                  {cat.nom}
-                </option>
-              ))}
-            </TextField>
-            <TextField
-              fullWidth
-              select
-              SelectProps={{ native: true }}
-              label={requireAllProductFields ? "Sous-famille *" : "Sous-famille"}
-              id="subcategory-select"
-              aria-label="Sous-famille du produit"
-              aria-describedby={formErrors.sousCategorieId ? "sousCategorieId-error" : undefined}
               required={requireAllProductFields}
-              value={form.sousCategorieId}
-              onChange={(e) => {
-                setForm({ ...form, sousCategorieId: e.target.value });
-                validateField("sousCategorieId", e.target.value);
-              }}
-              error={!!formErrors.sousCategorieId}
-              helperText={formErrors.sousCategorieId || "Sélectionnez une sous-famille"}
-              variant="outlined"
-              size="medium"
-              sx={{ minHeight: isMobile ? 56 : "auto", mt: 2 }}
-            >
-              <option value="">-- Sélectionner une sous-famille --</option>
-              {subCategories.map((subCat) => (
-                <option key={subCat._id} value={subCat._id}>
-                  {subCat.nom}
-                </option>
-              ))}
-            </TextField>
+            />
+            {formErrors.subCategoryIds && (
+              <Typography color="error" variant="body2" role="alert">
+                {formErrors.subCategoryIds}
+              </Typography>
+            )}
           </Box>
 
           {/* Section 6: Images - Drag & Drop */}
@@ -1401,12 +1387,12 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                         />
                       )}
                       <Typography className="product-manager-mobile-category" variant="caption" color="textSecondary">
-                        {product.categorie ? product.categorie.nom : "Sans catégorie"}
+                        {getProductCategories(product).map((category) => category.nom).filter(Boolean).join(", ") || "Sans catégorie"}
                       </Typography>
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, flexWrap: 'wrap', gap: 1 }}>
                       <Typography className="product-manager-mobile-price" variant="body2" color="textSecondary">
-                        {product.categorie ? product.categorie.nom : "Sans catégorie"} · {product.prixVente} DT
+                        {getProductCategories(product).map((category) => category.nom).filter(Boolean).join(", ") || "Sans catégorie"} · {product.prixVente} DT
                       </Typography>
                       <IconButton
                         aria-label="Afficher détails du produit"
@@ -1565,7 +1551,9 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                         : "-"
                       : "-"}
                   </TableCell>
-                  <TableCell>{product.categorie ? product.categorie.nom : "-"}</TableCell>
+                  <TableCell>
+                    {getProductCategories(product).map((category) => category.nom).filter(Boolean).join(", ") || "-"}
+                  </TableCell>
                   <TableCell>
                     {product.images && product.images.length > 0 ? (
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
@@ -1764,43 +1752,24 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                 <option value="carton">carton</option>
               </TextField>
             </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                select
-                SelectProps={{ native: true }}
-                label="Catégorie"
-                value={editForm.categorieId}
-                onChange={(e) => setEditForm({ ...editForm, categorieId: e.target.value })}
-                fullWidth
-                margin="normal"
+            <Grid item xs={12}>
+              <CategoryMultiSelect
+                label="Catégories"
+                options={categories}
+                selectedIds={editForm.categoryIds}
+                onChange={(categoryIds) => setEditForm((current) => ({ ...current, categoryIds }))}
                 required
-              >
-                <option value="">Sélectionner une catégorie</option>
-                {categories.map((cat) => (
-                  <option key={cat._id} value={cat._id}>
-                    {cat.nom}
-                  </option>
-                ))}
-              </TextField>
+                showPrimary
+              />
             </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                select
-                SelectProps={{ native: true }}
-                label="Sous-famille"
-                value={editForm.sousCategorieId}
-                onChange={(e) => setEditForm({ ...editForm, sousCategorieId: e.target.value })}
-                fullWidth
-                margin="normal"
-                required
-              >
-                <option value="">Sélectionner une sous-famille</option>
-                {subCategories.map((subCat) => (
-                  <option key={subCat._id} value={subCat._id}>
-                    {subCat.nom}
-                  </option>
-                ))}
-              </TextField>
+            <Grid item xs={12}>
+              <CategoryMultiSelect
+                label="Sous-catégories"
+                options={subCategories}
+                selectedIds={editForm.subCategoryIds}
+                onChange={(subCategoryIds) => setEditForm((current) => ({ ...current, subCategoryIds }))}
+                required={requireAllProductFields}
+              />
             </Grid>
             <Grid item xs={12} sm={6}>
               <Button

@@ -3,6 +3,8 @@ const fs = require("fs");
 const path = require("path");
 const Produit = require("../../models/Product");
 const mongoose = require("mongoose");
+const Categorie = require("../../models/Categorie");
+const SubCategorie = require("../../models/SubCategorie");
 const multer = require("multer");
 const { uploadBuffer, destroyImage } = require("../../utils/cloudinary");
 const authMiddleware = require("../../middleware/authMiddleware");
@@ -108,6 +110,56 @@ const isValidObjectId = (id) =>
   typeof id === "string" &&
   /^[a-f\d]{24}$/i.test(id) &&
   mongoose.Types.ObjectId.isValid(id);
+
+const parseIdArray = (value, legacyValue, label, required = false) => {
+  let ids = value;
+  if (typeof ids === "string") {
+    try {
+      ids = JSON.parse(ids);
+    } catch (error) {
+      const invalidIdsError = new Error(`La liste ${label} est invalide.`);
+      invalidIdsError.statusCode = 400;
+      throw invalidIdsError;
+    }
+  }
+
+  if (ids === undefined) {
+    ids = legacyValue === undefined || legacyValue === "" ? [] : [legacyValue];
+  }
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string" || !id.trim())) {
+    const invalidIdsError = new Error(`La liste ${label} est invalide.`);
+    invalidIdsError.statusCode = 400;
+    throw invalidIdsError;
+  }
+
+  ids = ids.map((id) => id.trim());
+  if (ids.some((id) => !isValidObjectId(id))) {
+    const invalidIdsError = new Error(`Un identifiant de ${label} est invalide.`);
+    invalidIdsError.statusCode = 400;
+    throw invalidIdsError;
+  }
+  if (new Set(ids.map((id) => id.toLowerCase())).size !== ids.length) {
+    const invalidIdsError = new Error(`La liste ${label} contient des doublons.`);
+    invalidIdsError.statusCode = 400;
+    throw invalidIdsError;
+  }
+  if (required && ids.length === 0) {
+    const invalidIdsError = new Error("Au moins une catégorie est requise.");
+    invalidIdsError.statusCode = 400;
+    throw invalidIdsError;
+  }
+  return ids;
+};
+
+const validateReferencedIds = async (Model, ids, label) => {
+  if (!ids.length) return;
+  const foundCount = await Model.countDocuments({ _id: { $in: ids } });
+  if (foundCount !== ids.length) {
+    const missingIdsError = new Error(`Une ou plusieurs ${label} sélectionnées n'existent pas.`);
+    missingIdsError.statusCode = 400;
+    throw missingIdsError;
+  }
+};
 
 router.patch("/archive-many", authMiddleware, adminOnly, async (req, res) => {
   const { ids, isArchived } = req.body || {};
@@ -349,14 +401,14 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
       prixVente,
       unite,
       categorie,
-      sousCategorie
+      categories: rawCategories,
+      sousCategorie,
+      sousCategories: rawSubCategories
     } = req.body || {};
     const nameValue = normalizeProductName(name);
     const descriptionValue = typeof description === "string" ? description : "";
-    const categorieValue = typeof categorie === "string" ? categorie.trim() : "";
-    const sousCategorieValue = typeof sousCategorie === "string" && sousCategorie.trim()
-      ? sousCategorie.trim()
-      : null;
+    const categoryIds = parseIdArray(rawCategories, categorie, "catégories", true);
+    const subCategoryIds = parseIdArray(rawSubCategories, sousCategorie, "sous-catégories");
     const uniteValue = typeof unite === "string" && unite.trim() ? unite.trim() : "piece";
     const uniteGros = typeof req.body?.uniteGros === "string" && req.body.uniteGros.trim()
       ? req.body.uniteGros.trim()
@@ -380,14 +432,6 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
       return res.status(409).json({ message: DUPLICATE_PRODUCT_NAME_MESSAGE });
     }
 
-    if (!categorieValue) {
-      return res.status(400).json({ status: "notok", msg: "La catégorie du produit est requise." });
-    }
-
-    if (!mongoose.Types.ObjectId.isValid(categorieValue)) {
-      return res.status(400).json({ status: "notok", msg: "ID de catégorie invalide." });
-    }
-
     if (!Number.isFinite(prixVenteValue) || prixVenteValue < 0) {
       return res.status(400).json({ status: "notok", msg: "Veuillez fournir un prix de vente valide." });
     }
@@ -408,23 +452,8 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
       });
     }
 
-    if (sousCategorieValue && !mongoose.Types.ObjectId.isValid(sousCategorieValue)) {
-      return res.status(400).json({ status: "notok", msg: "ID de sous-famille invalide." });
-    }
-
-    const Categorie = require("../../models/Categorie");
-    const categorieExists = await Categorie.findById(categorieValue);
-    if (!categorieExists) {
-      return res.status(400).json({ status: "notok", msg: "Catégorie sélectionnée inexistante." });
-    }
-
-    if (sousCategorieValue) {
-      const SubCategorie = require("../../models/SubCategorie");
-      const sousCategorieExists = await SubCategorie.findById(sousCategorieValue);
-      if (!sousCategorieExists) {
-        return res.status(400).json({ status: "notok", msg: "Sous-famille sélectionnée inexistante." });
-      }
-    }
+    await validateReferencedIds(Categorie, categoryIds, "catégories");
+    await validateReferencedIds(SubCategorie, subCategoryIds, "sous-catégories");
 
     const cloudinaryReady = isCloudinaryReady();
 
@@ -466,8 +495,10 @@ router.post("/add", authMiddleware, adminOnly, upload.array("images", 10), async
       prixVenteGros: venteParGros ? prixVenteGros : null,
       uniteGros: uniteGros || null,
       unite: uniteValue,
-      categorie: categorieValue,
-      sousCategorie: sousCategorieValue,
+      categories: categoryIds,
+      categorie: categoryIds[0],
+      sousCategories: subCategoryIds,
+      sousCategorie: subCategoryIds[0] || null,
       images
     });
 
@@ -518,7 +549,9 @@ router.get("/admin", authMiddleware, adminOnly, async (req, res) => {
   try {
     const produits = await Produit.find(filter)
       .populate("categorie", "nom")
+      .populate("categories", "nom")
       .populate("sousCategorie", "nom")
+      .populate("sousCategories", "nom")
       .sort({ isArchived: 1, name: 1 });
     return res.status(200).json({ status: "ok", produits });
   } catch (err) {
@@ -531,7 +564,9 @@ router.get("/", async (req, res) => {
   try {
     const produits = await Produit.find({ isArchived: { $ne: true } })
       .populate("categorie", "nom")
-      .populate("sousCategorie", "nom");
+      .populate("categories", "nom")
+      .populate("sousCategorie", "nom")
+      .populate("sousCategories", "nom");
     produits.sort((a, b) => {
       const pinnedDifference = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
       if (pinnedDifference !== 0) return pinnedDifference;
@@ -552,7 +587,9 @@ router.get("/allProducts", async (req, res) => {
   try {
     const produits = await Produit.find({ isArchived: { $ne: true } })
       .populate("categorie", "nom")
-      .populate("sousCategorie", "nom");
+      .populate("categories", "nom")
+      .populate("sousCategorie", "nom")
+      .populate("sousCategories", "nom");
     const data = produits.map((p) => ({
       libelle: p.name,
       description: p.description || "",
@@ -578,7 +615,9 @@ router.get("/:id", async (req, res) => {
       isArchived: { $ne: true }
     })
       .populate("categorie", "nom")
-      .populate("sousCategorie", "nom");
+      .populate("categories", "nom")
+      .populate("sousCategorie", "nom")
+      .populate("sousCategories", "nom");
     if (!produit) {
       return res.status(404).json({ status: "notok", msg: "Article non disponible." });
     }
@@ -593,7 +632,10 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
   const cloudinaryReady = isCloudinaryReady();
 
   try {
-    const { name, description, quantite, prixAchat, prixVente, unite, categorie, sousCategorie } = req.body;
+    const {
+      name, description, quantite, prixAchat, prixVente, unite, categorie, sousCategorie,
+      categories: rawCategories, sousCategories: rawSubCategories
+    } = req.body;
     const normalizedName = name === undefined ? undefined : normalizeProductName(name);
     const venteParGros = parseBoolean(req.body.venteParGros);
     const prixVenteGros =
@@ -604,6 +646,19 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
       typeof req.body.uniteGros === "string" && req.body.uniteGros.trim()
         ? req.body.uniteGros.trim()
         : null;
+    const categoryIds = rawCategories !== undefined || categorie !== undefined
+      ? parseIdArray(rawCategories, categorie, "catégories", true)
+      : undefined;
+    const subCategoryIds = rawSubCategories !== undefined || sousCategorie !== undefined
+      ? parseIdArray(rawSubCategories, sousCategorie, "sous-catégories")
+      : undefined;
+
+    if (categoryIds) {
+      await validateReferencedIds(Categorie, categoryIds, "catégories");
+    }
+    if (subCategoryIds) {
+      await validateReferencedIds(SubCategorie, subCategoryIds, "sous-catégories");
+    }
 
     if (venteParGros && (prixVenteGros == null || Number.isNaN(prixVenteGros))) {
       return res.status(400).json({
@@ -620,8 +675,11 @@ router.put("/update/:id", authMiddleware, adminOnly, upload.array("images", 10),
       ...(prixVente !== undefined && { prixVente: Number(prixVente) }),
       ...(unite !== undefined && { unite }),
       ...(uniteGros !== undefined && { uniteGros }),
-      ...(categorie !== undefined && { categorie }),
-      ...(sousCategorie !== undefined && { sousCategorie }),
+      ...(categoryIds !== undefined && { categories: categoryIds, categorie: categoryIds[0] }),
+      ...(subCategoryIds !== undefined && {
+        sousCategories: subCategoryIds,
+        sousCategorie: subCategoryIds[0] || null
+      }),
       ...(venteParGros !== undefined && { venteParGros }),
       ...(prixVenteGros !== undefined && { prixVenteGros: venteParGros ? prixVenteGros : null })
     };

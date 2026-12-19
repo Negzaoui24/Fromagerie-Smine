@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import api, { buildApiUrl } from "../api";
 import { resolveMediaUrl } from "../config/media";
 import useClientHeroMedia from "../hooks/useClientHeroMedia";
+import { getProductCategories, getProductSubCategories } from "../utils/productCategories";
 import "./ClientDashboard.css";
 
 const CATEGORY_URL = buildApiUrl("/categories");
@@ -52,7 +53,9 @@ function ClientDashboard() {
   }, []);
 
   const filteredProducts = selectedCat
-    ? products.filter((product) => product.categorie && product.categorie._id === selectedCat)
+    ? products.filter((product) =>
+        getProductCategories(product).some((category) => category._id === selectedCat)
+      )
     : products;
 
   const activeCategory = categories.find((category) => category._id === selectedCat);
@@ -240,7 +243,12 @@ function ClientDashboard() {
             <h3>{selectedProduct.name}</h3>
             <p>Prix: {selectedProduct.prixVente} DT</p>
             <p>Stock: {selectedProduct.quantite}</p>
-            <p>Categorie: {selectedProduct.categorie?.nom || "Non definie"}</p>
+            <p>
+              Categories: {getProductCategories(selectedProduct).map((category) => category.nom).filter(Boolean).join(", ") || "Non definie"}
+            </p>
+            <p>
+              Sous-categories: {getProductSubCategories(selectedProduct).map((subCategory) => subCategory.nom).filter(Boolean).join(", ") || "Aucune"}
+            </p>
 
             <div className="client-hero-actions">
               <button
