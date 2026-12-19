@@ -48,6 +48,7 @@ import {
   getProductSubCategories,
   getProductSubCategoryIds
 } from "../utils/productCategories";
+import ProductFormScreen, { getDraftKey } from "../components/ProductFormScreen";
 import "./ProductManager.css";
 
 const API_URL = buildApiUrl("/produits");
@@ -70,6 +71,70 @@ const appendImageManifest = (formData, images) => {
   formData.append("imageManifest", JSON.stringify(manifest));
 };
 
+const validateProductValues = (value, requireAllProductFields) => {
+  const errors = {};
+  const numberValue = (raw) => Number(String(raw ?? "").replace(",", "."));
+  const hasValue = (raw) => String(raw ?? "").trim() !== "";
+
+  if (!String(value.name || "").trim()) {
+    errors.name = "Saisissez le nom du produit.";
+  } else if (String(value.name).trim().length < 2) {
+    errors.name = "Le nom du produit doit contenir au moins deux caractères.";
+  }
+  if (!Array.isArray(value.categoryIds) || value.categoryIds.length === 0) {
+    errors.categoryIds = "Choisissez au moins une catégorie.";
+  }
+  if (!hasValue(value.prixVente)) {
+    errors.prixVente = "Saisissez le prix de vente.";
+  } else if (!Number.isFinite(numberValue(value.prixVente)) || numberValue(value.prixVente) < 0) {
+    errors.prixVente = "Saisissez un prix de vente positif ou nul.";
+  }
+
+  if (requireAllProductFields) {
+    if (!String(value.description || "").trim()) {
+      errors.description = "Saisissez une description.";
+    }
+    if (!hasValue(value.prixAchat)) {
+      errors.prixAchat = "Saisissez le prix d’achat.";
+    } else if (!Number.isFinite(numberValue(value.prixAchat)) || numberValue(value.prixAchat) < 0) {
+      errors.prixAchat = "Saisissez un prix d’achat positif ou nul.";
+    }
+    if (!hasValue(value.quantite)) {
+      errors.quantite = "Saisissez le stock disponible.";
+    } else if (!Number.isFinite(numberValue(value.quantite)) || numberValue(value.quantite) < 0) {
+      errors.quantite = "Le stock doit être un nombre positif ou nul.";
+    }
+    if (!value.unite) errors.unite = "Choisissez une unité.";
+    if (!Array.isArray(value.subCategoryIds) || value.subCategoryIds.length === 0) {
+      errors.subCategoryIds = "Choisissez au moins une sous-catégorie.";
+    }
+    if (value.venteParGros && !hasValue(value.prixVenteGros)) {
+      errors.prixVenteGros = "Saisissez le prix de vente en gros.";
+    } else if (value.venteParGros &&
+      (!Number.isFinite(numberValue(value.prixVenteGros)) || numberValue(value.prixVenteGros) < 0)) {
+      errors.prixVenteGros = "Saisissez un prix de vente en gros positif ou nul.";
+    }
+    if (value.venteParGros && !String(value.uniteGros || "").trim()) {
+      errors.uniteGros = "Saisissez l’unité de vente en gros.";
+    }
+  } else {
+    if (hasValue(value.prixAchat) && (!Number.isFinite(numberValue(value.prixAchat)) || numberValue(value.prixAchat) < 0)) {
+      errors.prixAchat = "Saisissez un prix d’achat positif ou nul.";
+    }
+    if (hasValue(value.quantite) && (!Number.isFinite(numberValue(value.quantite)) || numberValue(value.quantite) < 0)) {
+      errors.quantite = "Le stock doit être un nombre positif ou nul.";
+    }
+    if (value.venteParGros && !hasValue(value.prixVenteGros)) {
+      errors.prixVenteGros = "Saisissez le prix de vente en gros.";
+    } else if (value.venteParGros &&
+      (!Number.isFinite(numberValue(value.prixVenteGros)) || numberValue(value.prixVenteGros) < 0)) {
+      errors.prixVenteGros = "Saisissez un prix de vente en gros positif ou nul.";
+    }
+  }
+
+  return errors;
+};
+
 const ProductManager = () => {
   const { settings } = useSettings();
   const [products, setProducts] = useState([]);
@@ -78,10 +143,10 @@ const ProductManager = () => {
   const [form, setForm] = useState({
     name: "",
     description: "",
-    quantite: "",
+    quantite: "0",
     prixAchat: "",
     prixVente: "",
-    unite: "",
+    unite: "piece",
     categoryIds: [],
     subCategoryIds: [],
     images: [],
@@ -92,14 +157,13 @@ const ProductManager = () => {
   const [editForm, setEditForm] = useState({
     name: "",
     description: "",
-    quantite: "",
+    quantite: "0",
     prixAchat: "",
     prixVente: "",
-    unite: "",
+    unite: "piece",
     categoryIds: [],
     subCategoryIds: [],
     images: [],
-    newImages: [],
     venteParGros: false,
     prixVenteGros: "",
     uniteGros: ""
@@ -122,6 +186,8 @@ const ProductManager = () => {
   const [addError, setAddError] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
   const [editError, setEditError] = useState("");
+  const [duplicateArchivedProduct, setDuplicateArchivedProduct] = useState(null);
+  const [addSuccess, setAddSuccess] = useState(false);
   const addSubmissionLock = useRef(false);
   const updateSubmissionLock = useRef(false);
 
@@ -394,53 +460,27 @@ const ProductManager = () => {
   const handleAdd = async (e) => {
     e.preventDefault();
     if (addSubmissionLock.current) return;
-    if (!form.name || !form.name.trim()) {
-      setMessage({ text: "Le nom du produit est obligatoire.", type: "error" });
-      return;
-    }
-
-    if (!form.categoryIds.length) {
-      setMessage({ text: "Veuillez sélectionner au moins une catégorie.", type: "error" });
-      return;
-    }
-
-    if (!String(form.prixVente).trim() || !Number.isFinite(Number(form.prixVente))) {
-      setMessage({ text: "Veuillez saisir un prix de vente valide.", type: "error" });
-      return;
-    }
-
-    if (requireAllProductFields && (
-      !form.description.trim() ||
-      !form.quantite ||
-      !form.prixAchat ||
-      !form.unite ||
-      !form.subCategoryIds.length
-    )) {
-      setMessage({ text: "Veuillez remplir tous les champs obligatoires et sélectionner une sous-famille.", type: "error" });
-      return;
-    }
-
-    if (form.venteParGros && (
-      !String(form.prixVenteGros).trim() ||
-      !Number.isFinite(Number(form.prixVenteGros))
-    )) {
-      setMessage({ text: "Indiquez un prix de vente par groupe valide lorsque la vente par gros est cochée.", type: "error" });
-      return;
-    }
-
-    if (requireAllProductFields && form.venteParGros && !form.uniteGros.trim()) {
-      setMessage({ text: "Indiquez une unité de vente par groupe lorsque la vente par gros est cochée.", type: "error" });
+    const errors = validateProductValues(form, requireAllProductFields);
+    setFormErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      const firstInvalidField = Object.keys(errors)[0];
+      window.setTimeout(() => {
+        const field = document.querySelector(`[data-product-field="${firstInvalidField}"]`);
+        field?.scrollIntoView({ block: "center", behavior: "smooth" });
+        field?.focus();
+      }, 0);
       return;
     }
 
     addSubmissionLock.current = true;
     setIsAdding(true);
     setAddError("");
+    setDuplicateArchivedProduct(null);
     try {
       const formData = new FormData();
       formData.append('name', form.name);
       formData.append('description', form.description || "");
-      formData.append('quantite', form.quantite);
+      formData.append('quantite', form.quantite || "0");
       formData.append('prixAchat', form.prixAchat);
       formData.append('prixVente', form.prixVente);
       formData.append('unite', form.unite);
@@ -458,35 +498,48 @@ const ProductManager = () => {
       const data = response.data;
       console.log("Réponse du serveur (add):", data);
       
-          if (data.status === "ok") {
+      if (data.status === "ok") {
         setMessage({ text: "Produit ajouté avec succès", type: "success" });
-        setForm({
+        setForm((current) => ({
           name: "",
           description: "",
-          quantite: "",
+          quantite: "0",
           prixAchat: "",
           prixVente: "",
-          unite: "",
-          categoryIds: [],
-          subCategoryIds: [],
+          unite: current.unite || "piece",
+          categoryIds: current.categoryIds,
+          subCategoryIds: current.subCategoryIds,
           images: [],
-          venteParGros: false,
+          venteParGros: current.venteParGros,
           prixVenteGros: "",
-          uniteGros: ""
-        });
+          uniteGros: current.venteParGros ? current.uniteGros : ""
+        }));
         setFormErrors({});
-        setShowAddForm(false);
+        setAddSuccess(true);
+        try {
+          window.sessionStorage.removeItem(getDraftKey("create"));
+        } catch (storageError) {
+          console.warn("Impossible de supprimer le brouillon du produit:", storageError);
+        }
         await fetchProducts();
       } else {
-        setMessage({ text: data.msg || "Erreur lors de l'ajout", type: "error" });
+        setAddError(data.message || data.msg || "Impossible d’ajouter le produit.");
       }
     } catch (err) {
       console.error("Erreur add:", err);
-      setAddError(
-        err.response?.data?.message ||
-        err.response?.data?.msg ||
-        "Erreur lors de l'ajout"
-      );
+      const errorText = err.response?.data?.message || err.response?.data?.msg || "Impossible d’ajouter le produit.";
+      if (err.response?.status === 409) {
+        const normalizedName = String(form.name).trim().replace(/\s+/g, " ").toLocaleLowerCase();
+        const archivedProduct = products.find(
+          (product) =>
+            product.isArchived === true &&
+            String(product.name || "").trim().replace(/\s+/g, " ").toLocaleLowerCase() === normalizedName
+        );
+        setDuplicateArchivedProduct(archivedProduct || null);
+        setFormErrors((current) => ({ ...current, name: errorText }));
+      } else {
+        setAddError(errorText);
+      }
     } finally {
       addSubmissionLock.current = false;
       setIsAdding(false);
@@ -496,6 +549,9 @@ const ProductManager = () => {
   // Ouvrir modal pour modifier
   const handleEditClick = (product) => {
     setEditError("");
+    setFormErrors({});
+    setDuplicateArchivedProduct(null);
+    setAddSuccess(false);
     setEditingId(product._id);
     setEditForm({
       name: product.name,
@@ -503,16 +559,41 @@ const ProductManager = () => {
       quantite: product.quantite,
       prixAchat: product.prixAchat || "",
       prixVente: product.prixVente || "",
-      unite: product.unite || "",
+      unite: product.unite || "piece",
       categoryIds: getProductCategoryIds(product),
       subCategoryIds: getProductSubCategoryIds(product),
       images: product.images || [],
-      newImages: [], // Pour les nouvelles images à ajouter
       venteParGros: product.venteParGros || false,
       prixVenteGros: product.prixVenteGros ?? "",
       uniteGros: product.uniteGros || ""
     });
+    setShowAddForm(false);
     setOpen(true);
+  };
+
+  const handleDuplicateProduct = (product) => {
+    setOpen(false);
+    setEditingId(null);
+    setEditError("");
+    setAddError("");
+    setAddSuccess(false);
+    setDuplicateArchivedProduct(null);
+    setFormErrors({});
+    setForm({
+      name: `${product.name} (copie)`,
+      description: product.description || "",
+      quantite: String(product.quantite ?? 0),
+      prixAchat: product.prixAchat ?? "",
+      prixVente: product.prixVente ?? "",
+      unite: product.unite || "piece",
+      categoryIds: getProductCategoryIds(product),
+      subCategoryIds: getProductSubCategoryIds(product),
+      images: product.images || [],
+      venteParGros: Boolean(product.venteParGros),
+      prixVenteGros: product.prixVenteGros ?? "",
+      uniteGros: product.uniteGros || ""
+    });
+    setShowAddForm(true);
   };
 
   // Modifier produit (PUT /products/update/:id)
@@ -520,29 +601,22 @@ const ProductManager = () => {
     if (updateSubmissionLock.current) return;
     if (!editingId) return;
 
-if (!editForm.name || !editForm.name.trim()) {
-  setMessage({ text: "Le nom du produit est obligatoire.", type: "error" });
-  return;
-}
-
-if (!editForm.categoryIds.length) {
-  setMessage({ text: "Veuillez sélectionner au moins une catégorie", type: "error" });
-  return;
-}
-
-if (requireAllProductFields && !editForm.subCategoryIds.length) {
-  setMessage({ text: "Veuillez sélectionner une sous-famille", type: "error" });
-  return;
-}
-
-if (editForm.venteParGros && !editForm.prixVenteGros) {
-  setMessage({ text: "Indiquez un prix de vente par groupe lorsque la vente par gros est cochée", type: "error" });
-  return;
-}
+    const errors = validateProductValues(editForm, requireAllProductFields);
+    setFormErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      const firstInvalidField = Object.keys(errors)[0];
+      window.setTimeout(() => {
+        const field = document.querySelector(`[data-product-field="${firstInvalidField}"]`);
+        field?.scrollIntoView({ block: "center", behavior: "smooth" });
+        field?.focus();
+      }, 0);
+      return;
+    }
 
     updateSubmissionLock.current = true;
     setIsUpdating(true);
     setEditError("");
+    setDuplicateArchivedProduct(null);
     try {
       const formData = new FormData();
       formData.append('name', editForm.name);
@@ -559,7 +633,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
       formData.append('prixVenteGros', editForm.prixVenteGros || "");
       formData.append('uniteGros', editForm.uniteGros || "");
       
-      appendImageManifest(formData, [...editForm.images, ...editForm.newImages]);
+      appendImageManifest(formData, editForm.images);
 
       const response = await api.put(`${API_URL}/update/${editingId}`, formData);
       const data = response.data;
@@ -567,6 +641,11 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
       
       if (data.status === "ok") {
         setMessage({ text: "Produit modifié avec succès", type: "success" });
+        try {
+          window.sessionStorage.removeItem(getDraftKey("edit", editingId));
+        } catch (storageError) {
+          console.warn("Impossible de supprimer le brouillon du produit:", storageError);
+        }
         setOpen(false);
         await fetchProducts();
       } else {
@@ -574,11 +653,20 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
       }
     } catch (err) {
       console.error("Erreur update:", err);
-      setEditError(
-        err.response?.data?.message ||
-        err.response?.data?.msg ||
-        "Erreur lors de la modification"
-      );
+      const errorText = err.response?.data?.message || err.response?.data?.msg || "Impossible de modifier le produit.";
+      if (err.response?.status === 409) {
+        const normalizedName = String(editForm.name).trim().replace(/\s+/g, " ").toLocaleLowerCase();
+        const archivedProduct = products.find(
+          (product) =>
+            product.isArchived === true &&
+            product._id !== editingId &&
+            String(product.name || "").trim().replace(/\s+/g, " ").toLocaleLowerCase() === normalizedName
+        );
+        setDuplicateArchivedProduct(archivedProduct || null);
+        setFormErrors((current) => ({ ...current, name: errorText }));
+      } else {
+        setEditError(errorText);
+      }
     } finally {
       updateSubmissionLock.current = false;
       setIsUpdating(false);
@@ -623,11 +711,13 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
         type: "success"
       });
       await fetchProducts();
+      return true;
     } catch (err) {
       setMessage({
         text: err.response?.data?.msg || err.message || "Impossible de modifier l'archivage du produit.",
         type: "error"
       });
+      return false;
     } finally {
       setProcessingArchive(false);
     }
@@ -683,6 +773,60 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
   const pinnedPosition = (productId) =>
     pinnedProducts.findIndex((product) => product._id === productId);
 
+  const isEditingProduct = open && Boolean(editingId);
+  const closeProductForm = () => {
+    setShowAddForm(false);
+    setOpen(false);
+    setEditingId(null);
+    setFormErrors({});
+    setDuplicateArchivedProduct(null);
+    setAddSuccess(false);
+  };
+  const unarchiveDuplicateProduct = async () => {
+    if (!duplicateArchivedProduct) return;
+    const unarchived = await handleArchiveProduct(duplicateArchivedProduct);
+    if (unarchived) {
+      setDuplicateArchivedProduct(null);
+      setFormErrors((current) => ({
+        ...current,
+        name: "Ce nom est maintenant utilisé. Choisissez un autre nom."
+      }));
+    }
+  };
+  const addAnotherProduct = () => {
+    setAddSuccess(false);
+    setAddError("");
+    setFormErrors({});
+    setDuplicateArchivedProduct(null);
+  };
+
+  if (showAddForm || open) {
+    return (
+      <ProductFormScreen
+        mode={isEditingProduct ? "edit" : "create"}
+        productId={isEditingProduct ? editingId : null}
+        value={isEditingProduct ? editForm : form}
+        setValue={isEditingProduct ? setEditForm : setForm}
+        categories={categories}
+        subCategories={subCategories}
+        products={products}
+        requireAllProductFields={Boolean(requireAllProductFields)}
+        fieldErrors={formErrors}
+        setFieldErrors={setFormErrors}
+        setDuplicateArchivedProduct={setDuplicateArchivedProduct}
+        submissionError={isEditingProduct ? editError : addError}
+        duplicateArchivedProduct={duplicateArchivedProduct}
+        onUnarchiveDuplicate={unarchiveDuplicateProduct}
+        isSubmitting={isEditingProduct ? isUpdating : isAdding}
+        onSubmit={isEditingProduct ? handleUpdate : handleAdd}
+        onBack={closeProductForm}
+        addSuccess={!isEditingProduct && addSuccess}
+        onAddAnother={addAnotherProduct}
+        onViewList={closeProductForm}
+      />
+    );
+  }
+
   return (
     <Container maxWidth="md" sx={{ py: 4 }}>
       <Typography variant="h4" sx={{ mb: 3, fontWeight: "bold" }}>
@@ -714,6 +858,10 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
             if (nextShowAddForm) {
               setFormErrors({});
               setAddError("");
+              setEditError("");
+              setDuplicateArchivedProduct(null);
+              setAddSuccess(false);
+              setEditingId(null);
             }
             setShowAddForm(nextShowAddForm);
           }}
@@ -1461,6 +1609,13 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                           </IconButton>
                         </Box>
                       )}
+                      <Button
+                        variant="text"
+                        onClick={() => handleDuplicateProduct(product)}
+                        sx={{ minHeight: 44 }}
+                      >
+                        Dupliquer
+                      </Button>
                       <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end" }}>
                         <Button
                           size="small"
@@ -1573,6 +1728,13 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
                     )}
                   </TableCell>
                   <TableCell>
+                    <Button
+                      variant="text"
+                      onClick={() => handleDuplicateProduct(product)}
+                      sx={{ minHeight: 44, mr: 1 }}
+                    >
+                      Dupliquer
+                    </Button>
                     <Button
                       variant="outlined"
                       color={product.isArchived === true ? "success" : "warning"}
@@ -1854,7 +2016,7 @@ if (editForm.venteParGros && !editForm.prixVenteGros) {
               </Grid>
             </Box>
           )}
-          {editForm.newImages.length > 0 && (
+          {editForm.newImages?.length > 0 && (
             <Box sx={{ mt: 2 }}>
               <Typography variant="subtitle1">Nouvelles images à ajouter:</Typography>
               <Grid container spacing={1}>

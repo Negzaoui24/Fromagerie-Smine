@@ -292,7 +292,16 @@ body {
   border: 1px solid rgba(139, 94, 52, 0.12);
 }
 
+.navbar-menu-greeting {
+  padding: 0.8rem 0.95rem 0.55rem;
+  color: #4d331d;
+  font-weight: 700;
+}
+
 .nav-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   color: #4d331d;
   background: transparent;
   border: none;
@@ -311,6 +320,23 @@ body {
 
 .logout-link {
   color: #8b3a2a;
+}
+
+.home-notice {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 0px));
+  left: 50%;
+  z-index: 60;
+  width: min(460px, calc(100% - 32px));
+  margin: 0;
+  padding: 14px 16px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(139, 94, 52, 0.18);
+  border-radius: 12px;
+  background: #fff;
+  color: #3b2c1f;
+  box-shadow: 0 8px 24px rgba(50, 35, 18, 0.16);
+  text-align: center;
 }
 
 .hero-video {

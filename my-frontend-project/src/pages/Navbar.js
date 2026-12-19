@@ -60,6 +60,7 @@ function Navbar({ space }) {
   const token = session.status === "authenticated" ? session.token : null;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuContainerRef = useRef(null);
+  const menuButtonRef = useRef(null);
   const [notifications, setNotifications] = useState([]);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [loadingNotifications, setLoadingNotifications] = useState(false);
@@ -99,7 +100,16 @@ function Navbar({ space }) {
 
   const handleLogout = () => {
     signOut();
-    navigate("/login", { replace: true });
+    setMenuOpen(false);
+    if ("caches" in window) {
+      window.caches
+        .delete("fromagerie-smine-api-cache-v1")
+        .catch((error) => console.error("Impossible de vider le cache API:", error));
+    }
+    navigate("/client/home", {
+      replace: true,
+      state: { notice: "Vous êtes déconnecté." }
+    });
   };
 
   const fetchNotifications = useCallback(async () => {
@@ -138,14 +148,22 @@ function Navbar({ space }) {
         closeMenu();
       }
     };
+    const handleMenuKeyDown = (event) => {
+      if (event.key === "Escape") {
+        closeMenu();
+        menuButtonRef.current?.focus();
+      }
+    };
 
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("touchstart", handleClickOutside);
+    document.addEventListener("keydown", handleMenuKeyDown);
     window.addEventListener("scroll", closeMenu, true);
 
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("touchstart", handleClickOutside);
+      document.removeEventListener("keydown", handleMenuKeyDown);
       window.removeEventListener("scroll", closeMenu, true);
     };
   }, [menuOpen]);
@@ -204,7 +222,10 @@ function Navbar({ space }) {
                   ...(showClientDashboardLink ? [{ label: "Espace Client", to: "/client/dashboard" }] : []),
                   ...(showGrosLinkInClientMenu ? [{ label: "Vente en gros", to: "/gros" }] : [])
                 ]
-              : []
+              : [
+                  { label: "Se connecter", to: "/login" },
+                  { label: "Créer un compte", to: "/register" }
+                ]
           )
         ];
   const socialLinks =
@@ -323,23 +344,27 @@ function Navbar({ space }) {
             ))}
           </div>
 
-          {/* Menu 3 points : toujours visible (desktop et mobile), regroupe Mes demandes / Modifier mes données / Logout */}
+          {/* Menu utilisateur regroupant les demandes et les liens du compte. */}
           <button
+            ref={menuButtonRef}
             className="navbar-menu-button gros-menu-button"
             onClick={() => setMenuOpen(!menuOpen)}
             type="button"
-            aria-label="Ouvrir le menu"
+            aria-label="Ouvrir le menu utilisateur"
             aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            aria-controls="navbar-user-menu"
           >
             <MenuIcon open={menuOpen} />
           </button>
 
           {menuOpen && (
-            <div className="navbar-dropdown gros-navbar-dropdown">
+            <div className="navbar-dropdown gros-navbar-dropdown" id="navbar-user-menu" role="menu">
               <button
                 className="nav-link"
                 onClick={() => handleMenuClick(goToGrosOrders)}
                 type="button"
+                role="menuitem"
               >
                 Mes demandes
               </button>
@@ -349,6 +374,7 @@ function Navbar({ space }) {
                     className="nav-link"
                     onClick={() => handleMenuClick(() => navigate("/profile"))}
                     type="button"
+                    role="menuitem"
                   >
                     Modifier mes données
                   </button>
@@ -356,8 +382,9 @@ function Navbar({ space }) {
                     className="nav-link logout-link"
                     onClick={() => handleMenuClick(handleLogout)}
                     type="button"
+                    role="menuitem"
                   >
-                    Logout
+                    Se déconnecter
                   </button>
                 </>
               ) : (
@@ -365,8 +392,9 @@ function Navbar({ space }) {
                   className="nav-link"
                   onClick={() => handleMenuClick(goToLogin)}
                   type="button"
+                  role="menuitem"
                 >
-                  Login
+                  Se connecter
                 </button>
               )}
               {socialLinks.length > 0 && (
@@ -410,7 +438,7 @@ function Navbar({ space }) {
             ? `Bienvenue, ${name || "admin"} !`
             : isGrosSpace
               ? "Vente en gros - Connexion clients"
-              : "Bienvenue a Fromagerie Smine"}
+              : "Bienvenue à Fromagerie Smine"}
         </span>
         {token && isAdminSpace && !isSuperviseur && (
           <div className="notification-wrapper">
@@ -473,7 +501,7 @@ function Navbar({ space }) {
             className="navbar-space-link navbar-space-link-secondary"
             onClick={openLoginPage}
           >
-            Login
+            Se connecter
           </button>
         )}
 
@@ -495,21 +523,30 @@ function Navbar({ space }) {
           </div>
         )}
         <button
+          ref={menuButtonRef}
           className="navbar-menu-button"
           onClick={() => setMenuOpen(!menuOpen)}
           type="button"
-          aria-label="Ouvrir le menu"
+          aria-label="Ouvrir le menu utilisateur"
           aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          aria-controls="navbar-user-menu"
         >
           <span className="hamburger-icon">{menuOpen ? "✕" : "☰"}</span>
         </button>
 
         {menuOpen && (
-          <div className="navbar-dropdown">
+          <div className="navbar-dropdown" id="navbar-user-menu" role="menu">
+            {isClientSpace && isAuthenticated && (
+              <div className="navbar-menu-greeting" role="presentation">
+                Bonjour, {name || "vous"}
+              </div>
+            )}
             {links.map((link) => (
               <button
                 key={link.to || link.external || link.sectionId || link.label}
                 className="nav-link"
+                role="menuitem"
                 onClick={() => {
                   if (link.external) {
                     openExternalLink(link.external);
@@ -535,6 +572,7 @@ function Navbar({ space }) {
                     className="nav-link"
                     onClick={() => handleMenuClick(() => navigate("/profile"))}
                     type="button"
+                    role="menuitem"
                   >
                     Modifier mes données
                   </button>
@@ -543,22 +581,32 @@ function Navbar({ space }) {
                   className="nav-link logout-link"
                   onClick={() => handleMenuClick(handleLogout)}
                   type="button"
+                  role="menuitem"
                 >
-                  Logout
+                  Se déconnecter
                 </button>
               </>
             ) : (
-              <div className="navbar-dropdown-logins">
-                {(isClientSpace || isGrosSpace) && (
+              isGrosSpace && (
+                <>
                   <button
                     className="nav-link"
                     onClick={() => handleMenuClick(openLoginPage)}
                     type="button"
+                    role="menuitem"
                   >
-                    Login
+                    Se connecter
                   </button>
-                )}
-              </div>
+                  <button
+                    className="nav-link"
+                    onClick={() => handleMenuClick(() => navigate("/register?target=gros"))}
+                    type="button"
+                    role="menuitem"
+                  >
+                    Créer un compte
+                  </button>
+                </>
+              )
             )}
             {socialLinks.length > 0 && (
               <div className="social-links-group navbar-dropdown-socials">

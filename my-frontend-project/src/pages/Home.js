@@ -104,9 +104,14 @@ function Home() {
 
   return (
     <main className="home-page">
+      {location.state?.notice && (
+        <p className="home-notice" role="status">
+          {location.state.notice}
+        </p>
+      )}
       <section className="hero-video">
         {clientHeroMedia?.kind === "video" ? (
-          <video autoPlay muted loop playsInline className="bg-video" aria-label="Video de presentation">
+          <video autoPlay muted loop playsInline className="bg-video" aria-label="Vidéo de présentation">
             <source src={clientHeroMedia.src} type="video/mp4" />
           </video>
         ) : clientHeroMedia?.kind === "image" ? (
@@ -117,7 +122,7 @@ function Home() {
         <div className="overlay" />
 
         <div className="welcome-text">
-          <h2>Bienvenue a</h2>
+          <h2>Bienvenue à</h2>
           <h1>Fromagerie Smine</h1>
           <p>
             Explorez une large gamme de fromages artisanaux et pressés, tunisiens comme importés, sélectionnés avec soin pour vous garantir qualité, fraîcheur et goût authentique.
@@ -130,7 +135,7 @@ function Home() {
               productsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
           >
-            Decouvrir notre catalogue
+            Découvrir notre catalogue
           </button>
         </div>
       </section>
@@ -140,7 +145,7 @@ function Home() {
       <section ref={productsSectionRef} className="content-section catalog-section">
         <div className="section-heading">
           <span className="section-kicker">Produits</span>
-          <h2>{selectedCategory ? `Selection - ${selectedCategory.nom}` : "Notre catalogue"}</h2>
+          <h2>{selectedCategory ? `Sélection - ${selectedCategory.nom}` : "Notre catalogue"}</h2>
         </div>
 
         <CategoryBar
@@ -180,19 +185,19 @@ function Home() {
             <span className="section-kicker">Contact</span>
             <h2>Contactez-nous</h2>
             <p className="section-copy">
-              Retrouvez-nous a Nabeul ou laissez-nous un message.
+              Retrouvez-nous à Nabeul ou laissez-nous un message.
             </p>
           </div>
 
           <div className="contact-grid">
             <article className="contact-card contact-info-card">
-              <h3>Coordonnees</h3>
+              <h3>Coordonnées</h3>
               <p className="contact-line">
                 <strong>Adresse</strong>
                 <span>Kawniya, Nabeul</span>
               </p>
               <p className="contact-line">
-                <strong>Telephone</strong>
+                <strong>Téléphone</strong>
                 <span>54344633</span>
               </p>
               <p className="contact-line">
@@ -226,7 +231,7 @@ function Home() {
 
                 <label className="contact-field">
                   <span>Message</span>
-                  <textarea rows="5" placeholder="Ecrivez votre message..." />
+                  <textarea rows="5" placeholder="Écrivez votre message..." />
                 </label>
 
                 <button className="btn contact-submit" type="submit">
@@ -239,7 +244,7 @@ function Home() {
       </section>
 
       <footer>
-        <p>Fromagerie Smine - Qualite artisanale et savoir-faire tunisien.</p>
+        <p>Fromagerie Smine - Qualité artisanale et savoir-faire tunisien.</p>
       </footer>
     </main>
   );
