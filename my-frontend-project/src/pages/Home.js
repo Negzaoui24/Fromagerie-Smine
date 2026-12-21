@@ -23,7 +23,10 @@ function Home() {
   const token = localStorage.getItem("token");
   const productsSectionRef = useRef(null);
   const contactSectionRef = useRef(null);
-
+useEffect(() => {
+  document.body.classList.add("home-fixed-nav");
+  return () => document.body.classList.remove("home-fixed-nav");
+}, []);
   useEffect(() => {
     if (!token) {
       setMessage("");

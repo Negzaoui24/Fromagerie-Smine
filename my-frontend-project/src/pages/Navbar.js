@@ -155,7 +155,6 @@ function Navbar({ space }) {
     }
     navigate("/client/home", {
       replace: true,
-      state: { notice: "Vous êtes déconnecté." }
     });
   };
 

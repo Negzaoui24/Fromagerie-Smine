@@ -1041,3 +1041,35 @@ footer {
     margin-bottom: 2px;
   }
 }
+.catalog-section,
+.contact-section {
+  scroll-margin-top: 76px;
+}
+body.home-fixed-nav .site-navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding-top: calc(0.7rem + env(safe-area-inset-top, 0px));
+}
+
+body.home-fixed-nav .home-page {
+  padding-top: 68px; /* hauteur de la barre sur ordinateur */
+}
+
+@media (max-width: 768px) {
+  body.home-fixed-nav .site-navbar {
+    padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
+  }
+
+  body.home-fixed-nav .home-page {
+    padding-top: 60px; /* barre mobile : min-height 60px */
+  }
+}
+
+@media (max-width: 768px) {
+  .catalog-section,
+  .contact-section {
+    scroll-margin-top: 68px;
+  }
+}
