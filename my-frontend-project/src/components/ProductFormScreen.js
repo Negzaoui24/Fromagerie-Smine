@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { getProductCategoryIds, getProductSubCategoryIds } from "../utils/productCategories";
 import { resolveMediaUrl } from "../config/media";
-import { optimizeImage } from "../utils/cloudinary";
 import "./ProductForm.css";
 
 const UNIT_OPTIONS = [
@@ -89,11 +88,11 @@ const compressImage = async (file, onProgress) => {
 };
 
 function ProductImage({ image, index, isPrimary, onMakePrimary, onRemove }) {
-  const [src, setSrc] = useState(typeof image === "string" ? optimizeImage(resolveMediaUrl(image), 200) : "");
+  const [src, setSrc] = useState(typeof image === "string" ? resolveMediaUrl(image) : "");
 
   useEffect(() => {
     if (typeof image === "string") {
-      setSrc(optimizeImage(resolveMediaUrl(image), 200));
+      setSrc(resolveMediaUrl(image));
       return undefined;
     }
 
@@ -104,14 +103,7 @@ function ProductImage({ image, index, isPrimary, onMakePrimary, onRemove }) {
 
   return (
     <figure className="product-form-image">
-      <img
-        src={src}
-        alt={`Produit ${index + 1}`}
-        loading="lazy"
-        decoding="async"
-        width="200"
-        height="200"
-      />
+      <img src={src} alt={`Produit ${index + 1}`} />
       {isPrimary && <figcaption className="product-form-primary-badge">Photo principale</figcaption>}
       {!isPrimary && (
         <button

@@ -27,7 +27,6 @@ import {
 import { Delete, Edit, AddPhotoAlternate } from "@mui/icons-material";
 import api, { buildApiUrl } from "../api";
 import { resolveMediaUrl } from "../config/media";
-import { optimizeImage } from "../utils/cloudinary";
 
 const API_URL = buildApiUrl("/categories");
 
@@ -205,7 +204,7 @@ const CategoryManager = () => {
             <ListItemAvatar>
               <Avatar
                 variant="rounded"
-                src={cat.image ? optimizeImage(resolveMediaUrl(cat.image), 200) : undefined}
+                src={cat.image ? resolveMediaUrl(cat.image) : undefined}
                 imgProps={{
                   onError: (e) => {
                     e.currentTarget.src = 'https://via.placeholder.com/56';
@@ -241,12 +240,8 @@ const CategoryManager = () => {
                 <TableCell>{cat.description || "-"}</TableCell>
                 <TableCell>
                   <img
-                    src={optimizeImage(resolveMediaUrl(cat.image), 200)}
+                    src={resolveMediaUrl(cat.image)}
                     alt={cat.nom}
-                    loading="lazy"
-                    decoding="async"
-                    width="60"
-                    height="60"
                     style={{ width: 60, height: 60, objectFit: "cover", borderRadius: 6 }}
                     onError={(e) => { e.currentTarget.src = "https://via.placeholder.com/60"; }}
                   />
@@ -353,12 +348,8 @@ const CategoryManager = () => {
                   Image actuelle:
                 </Typography>
                 <img
-                  src={optimizeImage(resolveMediaUrl(editingCategory.image), 200)}
+                  src={resolveMediaUrl(editingCategory.image)}
                   alt="Current"
-                  loading="lazy"
-                  decoding="async"
-                  width="100"
-                  height="100"
                   style={{
                     maxWidth: isMobile ? '80px' : '100px',
                     maxHeight: isMobile ? '80px' : '100px',

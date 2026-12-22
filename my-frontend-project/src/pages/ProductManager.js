@@ -39,7 +39,6 @@ import {
 } from "@mui/icons-material";
 import api, { buildApiUrl } from "../api";
 import { resolveMediaUrl } from "../config/media";
-import { optimizeImage } from "../utils/cloudinary";
 import useSettings from "../context/SettingsContext";
 import ProductPhotoCapture from "../components/ProductPhotoCapture";
 import CategoryMultiSelect from "../components/CategoryMultiSelect";
@@ -1448,9 +1447,8 @@ const ProductManager = () => {
                         <CardMedia
                           component="img"
                           height="120"
-                          image={typeof image === "string" ? optimizeImage(resolveMediaUrl(image), 200) : URL.createObjectURL(image)}
+                          image={typeof image === "string" ? resolveMediaUrl(image) : URL.createObjectURL(image)}
                           alt={`Image ${index + 1}`}
-                          imgProps={{ loading: "lazy", decoding: "async" }}
                           sx={{ borderRadius: 2 }}
                         />
                         <Button
@@ -1554,9 +1552,8 @@ const ProductManager = () => {
                       <CardMedia
                         component="img"
                         className="product-manager-mobile-image"
-                        image={optimizeImage(resolveMediaUrl(product.images[0]), 200)}
+                        image={resolveMediaUrl(product.images[0])}
                         alt={product.name}
-                        imgProps={{ loading: "lazy", decoding: "async" }}
                       />
                     )}
                     <Box sx={{ mb: 1, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
@@ -1783,12 +1780,8 @@ const ProductManager = () => {
                         {product.images.slice(0, 3).map((image, index) => (
                           <img
                             key={index}
-                            src={optimizeImage(resolveMediaUrl(image), 200)}
+                            src={resolveMediaUrl(image)}
                             alt={`Produit ${index + 1}`}
-                            loading="lazy"
-                            decoding="async"
-                            width="50"
-                            height="50"
                             onError={(e) => { e.currentTarget.src = 'https://via.placeholder.com/50'; }}
                             style={{ width: 50, height: 50, objectFit: 'cover', borderRadius: 4 }}
                           />
@@ -2080,7 +2073,7 @@ const ProductManager = () => {
                       <CardMedia
                         component="img"
                         height="100"
-                        image={optimizeImage(resolveMediaUrl(image), 200)}
+                        image={resolveMediaUrl(image)}
                         alt={`Image actuelle ${index + 1}`}
                         onError={(e) => { e.currentTarget.src = 'https://via.placeholder.com/100'; }}
                       />
@@ -2100,7 +2093,7 @@ const ProductManager = () => {
                       <CardMedia
                         component="img"
                         height="100"
-                        image={typeof image === "string" ? optimizeImage(resolveMediaUrl(image), 200) : URL.createObjectURL(image)}
+                        image={typeof image === "string" ? resolveMediaUrl(image) : URL.createObjectURL(image)}
                         alt={`Nouvelle image ${index + 1}`}
                       />
                     </Card>

@@ -71,38 +71,6 @@ const panels = [
 ];
 
 const VALID_ORDER_STATUSES = ["pending", "confirmed", "cancelled"];
-const MAX_HERO_VIDEO_BYTES = 8 * 1024 * 1024;
-const MAX_HERO_IMAGE_BYTES = 1024 * 1024;
-
-const getHeroMediaEndpoint = (slot) =>
-  slot === "home" ? "/settings/hero-media" : `/settings/hero-media/${slot}`;
-
-const readVideoDuration = (file) =>
-  new Promise((resolve, reject) => {
-    const video = document.createElement("video");
-    const objectUrl = URL.createObjectURL(file);
-    const cleanup = () => {
-      URL.revokeObjectURL(objectUrl);
-      video.removeAttribute("src");
-    };
-    video.preload = "metadata";
-    video.onloadedmetadata = () => {
-      const duration = video.duration;
-      cleanup();
-      if (!Number.isFinite(duration)) {
-        reject(new Error("Impossible de lire la durée de cette vidéo."));
-        return;
-      }
-      resolve(duration);
-    };
-    video.onerror = () => {
-      cleanup();
-      reject(new Error("Impossible de lire les métadonnées de cette vidéo."));
-    };
-    video.src = objectUrl;
-  });
-
-const formatMegabytes = (bytes) => `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
 
 function AdminDashboard() {
   const { settings, loading: settingsLoading, error: settingsLoadError, saveSettings } = useSettings();
@@ -138,15 +106,10 @@ function AdminDashboard() {
   });
   const [adminMessage, setAdminMessage] = useState({ text: "", type: "" });
   const [heroMedia, setHeroMedia] = useState(null);
-  const [mediaSlot, setMediaSlot] = useState("home");
-  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
-  const [canCancelUpload, setCanCancelUpload] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
   const [adminSettings, setAdminSettings] = useState(settings);
   const [settingsMessage, setSettingsMessage] = useState({ text: "", type: "" });
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [videoMessage, setVideoMessage] = useState("");
-  const [videoMessageType, setVideoMessageType] = useState("success");
   const [isSubmittingAdmin, setIsSubmittingAdmin] = useState(false);
   const [users, setUsers] = useState([]);
   const [usersLoading, setUsersLoading] = useState(false);
@@ -176,8 +139,6 @@ function AdminDashboard() {
   const [pushPending, setPushPending] = useState(false);
 
   const orderRefs = useRef({});
-  const mediaUploadLock = useRef(false);
-  const mediaUploadRequest = useRef(null);
   const [highlightOrderId, setHighlightOrderId] = useState(null);
 
   useEffect(() => {
@@ -225,8 +186,7 @@ function AdminDashboard() {
     }
 
     let isMounted = true;
-    setHeroMedia(null);
-    api.get(buildApiUrl(getHeroMediaEndpoint(mediaSlot)))
+    api.get(buildApiUrl("/settings/hero-media"))
       .then((response) => {
         if (isMounted) {
           setHeroMedia(response.data.data);
@@ -235,7 +195,6 @@ function AdminDashboard() {
       .catch((error) => {
         console.error("Impossible de récupérer le média de la page client:", error);
         if (isMounted) {
-          setVideoMessageType("error");
           setVideoMessage(error.response?.data?.msg || "Impossible de récupérer le visuel de la page client.");
         }
       });
@@ -243,7 +202,7 @@ function AdminDashboard() {
     return () => {
       isMounted = false;
     };
-  }, [canCreateAdmin, mediaSlot]);
+  }, [canCreateAdmin]);
 
   useEffect(() => {
     if (activePanel !== "orders" || !highlightOrderId || orders.length === 0) {
@@ -361,151 +320,54 @@ function AdminDashboard() {
     }
   };
 
+  const handleSaveVideo = (event) => {
+    event.preventDefault();
+  };
+
   const handleMediaSelection = async (event) => {
     const file = event.target.files?.[0];
-    event.target.value = "";
 
     if (!file) {
       return;
     }
 
-    if (mediaUploadLock.current) return;
-    mediaUploadLock.current = true;
-    setIsUploadingMedia(true);
-    setUploadProgress(0);
-    setVideoMessage("");
-    setVideoMessageType("success");
-
-    const extension = file.name.split(".").pop()?.toLowerCase();
-    const isVideo = ["mp4", "webm", "mov"].includes(extension);
+    const isVideo = file.type.startsWith("video/");
     const isImage = file.type.startsWith("image/");
 
-    try {
-      if (!isVideo && !isImage) {
-        throw new Error("Sélectionnez une image ou une vidéo MP4, WebM ou MOV.");
-      }
-      if (
-        isVideo &&
-        file.type &&
-        !["video/mp4", "video/webm", "video/quicktime"].includes(file.type.toLowerCase())
-      ) {
-        throw new Error("Le format de la vidéo doit être MP4, WebM ou MOV.");
-      }
-      if (isVideo && isImage) {
-        throw new Error("Le type et l'extension du fichier ne correspondent pas.");
-      }
-
-      if (isVideo && file.size > MAX_HERO_VIDEO_BYTES) {
-        throw new Error(
-          `Vidéo trop lourde (${(file.size / (1024 * 1024)).toFixed(1)} Mo). Compressez-la avant l'envoi : 8 Mo maximum, 720p, sans son, environ 10 à 12 secondes (HandBrake ou ffmpeg).`
-        );
-      }
-      if (isImage && file.size > MAX_HERO_IMAGE_BYTES) {
-        throw new Error(
-          `Image trop lourde (${(file.size / (1024 * 1024)).toFixed(1)} Mo). Compressez-la avant l'envoi : 1 Mo maximum.`
-        );
-      }
-
-      let durationWarning = "";
-      let uploadOptions;
-      let cloudName;
-      if (isVideo) {
-        const duration = await readVideoDuration(file);
-        if (duration > 20) {
-          durationWarning = "Attention : cette vidéo dépasse 20 secondes.";
-          setVideoMessage(durationWarning);
-        }
-        const { data } = await api.post(buildApiUrl("/media/video-signature"), { slot: mediaSlot });
-        cloudName = data.cloudName;
-        uploadOptions = {
-          api_key: data.apiKey,
-          timestamp: data.timestamp,
-          signature: data.signature,
-          upload_preset: data.uploadPreset,
-          folder: data.folder
-        };
-      } else {
-        cloudName = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME;
-        const uploadPreset = process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET;
-        if (!cloudName || !uploadPreset) {
-          throw new Error("Configurez les variables Cloudinary pour envoyer l'image.");
-        }
-        uploadOptions = { upload_preset: uploadPreset };
-      }
-
-      if (!cloudName) {
-        throw new Error("Le compte Cloudinary n'est pas configuré.");
-      }
-
-      const formData = new FormData();
-      formData.append("file", file);
-      Object.entries(uploadOptions).forEach(([key, value]) => formData.append(key, value));
-
-      const uploadData = await new Promise((resolve, reject) => {
-        const request = new XMLHttpRequest();
-        mediaUploadRequest.current = request;
-        setCanCancelUpload(true);
-        request.open("POST", `https://api.cloudinary.com/v1_1/${cloudName}/${isVideo ? "video" : "image"}/upload`);
-        request.upload.addEventListener("progress", (progressEvent) => {
-          if (progressEvent.lengthComputable) {
-            setUploadProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));
-          }
-        });
-        request.addEventListener("load", () => {
-          let response;
-          try {
-            response = JSON.parse(request.responseText);
-          } catch (error) {
-            reject(new Error("Cloudinary a renvoyé une réponse invalide."));
-            return;
-          }
-          if (request.status < 200 || request.status >= 300 || !response.secure_url) {
-            reject(new Error(response.error?.message || "L'envoi du fichier vers Cloudinary a échoué."));
-            return;
-          }
-          mediaUploadRequest.current = null;
-          setCanCancelUpload(false);
-          resolve(response);
-        });
-        request.addEventListener("error", () => reject(new Error("La connexion à Cloudinary a échoué.")));
-        request.addEventListener("abort", () => reject(new Error("Envoi annulé.")));
-        request.send(formData);
-      });
-      if (!Number.isFinite(uploadData.bytes)) {
-        throw new Error("Cloudinary n'a pas retourné le poids final du média.");
-      }
-
-      const nextMedia = {
-        kind: isVideo ? "video" : "image",
-        src: uploadData.secure_url,
-        name: file.name,
-        publicId: uploadData.public_id,
-        cloudName,
-        provider: isVideo ? "cloudinary-video" : "cloudinary",
-        bytes: uploadData.bytes
-      };
-      const { data: savedMedia } = await api.put(buildApiUrl(getHeroMediaEndpoint(mediaSlot)), nextMedia);
-      setHeroMedia(savedMedia.data);
-      const mediaLabel = mediaSlot === "home" ? "l'accueil" : "la page gros";
-      const warning = durationWarning ? ` ${durationWarning}` : "";
-      setVideoMessage(`Média de ${mediaLabel} mis à jour (${formatMegabytes(uploadData.bytes)}).${warning}`);
-    } catch (error) {
-      setVideoMessageType("error");
-      setVideoMessage(
-        error.response?.data?.msg ||
-        error.message ||
-        "Impossible d'enregistrer le média."
-      );
-    } finally {
-      mediaUploadRequest.current = null;
-      setCanCancelUpload(false);
-      mediaUploadLock.current = false;
-      setIsUploadingMedia(false);
+    if (!isVideo && !isImage) {
+      setVideoMessage("Selectionnez uniquement une image ou une video.");
+      return;
     }
-  };
 
-  const cancelMediaUpload = () => {
-    mediaUploadRequest.current?.abort();
+    const cloudName = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME;
+    const uploadPreset = process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET;
+    if (!cloudName || !uploadPreset) {
+      setVideoMessage("Configurez les variables Cloudinary pour envoyer le visuel.");
+      return;
+    }
+
+    const kind = isVideo ? "video" : "image";
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("upload_preset", uploadPreset);
+
+    try {
+      const uploadResponse = await fetch(
+        `https://api.cloudinary.com/v1_1/${cloudName}/${kind}/upload`,
+        { method: "POST", body: formData }
+      );
+      const uploadData = await uploadResponse.json();
+      if (!uploadResponse.ok || !uploadData.secure_url) {
+        throw new Error(uploadData.error?.message || "L'envoi du fichier vers Cloudinary a échoué.");
+      }
+
+      const nextMedia = { kind, src: uploadData.secure_url, name: file.name };
+      await api.put(buildApiUrl("/settings/hero-media"), nextMedia);
+      setHeroMedia(nextMedia);
+      setVideoMessage("Le visuel de la page client a ete mis a jour.");
+    } catch (error) {
+      setVideoMessage(error.response?.data?.msg || error.message || "Impossible d'enregistrer le visuel de la page client.");
+    }
   };
 
   const fetchUsers = useCallback(async () => {
@@ -1132,51 +994,25 @@ function AdminDashboard() {
     if (activePanel === "video") {
       return (
         <div className="admin-simple-card">
-          <div className="admin-form-grid">
+          <form className="admin-form-grid" onSubmit={handleSaveVideo}>
             <label className="admin-form-field">
-              <span>Emplacement du média</span>
-              <select
-                value={mediaSlot}
-                onChange={(event) => setMediaSlot(event.target.value)}
-                disabled={isUploadingMedia}
-              >
-                <option value="home">Page d'accueil</option>
-                <option value="gros">Page gros</option>
-              </select>
+              <span>Choisir une image ou une video</span>
+              <input type="file" accept="image/*,video/*" onChange={handleMediaSelection} />
             </label>
-            <label className="admin-form-field">
-              <span>Image (1 Mo maximum) ou vidéo MP4, WebM ou MOV (8 Mo maximum)</span>
-              <input
-                type="file"
-                accept="image/*,.mp4,.webm,.mov"
-                onChange={handleMediaSelection}
-                disabled={isUploadingMedia}
-              />
-            </label>
-            {isUploadingMedia && (
-              <div className="admin-inline-actions" aria-live="polite">
-                <progress value={uploadProgress} max="100" aria-label="Progression du téléversement" />
-                <span>{uploadProgress}%</span>
-                {canCancelUpload && (
-                  <button className="admin-secondary-button" type="button" onClick={cancelMediaUpload}>
-                    Annuler l'envoi
-                  </button>
-                )}
-              </div>
-            )}
+
             <div className="admin-inline-actions">
+              <button className="admin-primary-button" type="submit">
+                Garder ce fichier
+              </button>
               <button
                 className="admin-secondary-button"
                 type="button"
-                disabled={isUploadingMedia}
                 onClick={async () => {
                   try {
-                    await api.delete(buildApiUrl(getHeroMediaEndpoint(mediaSlot)));
+                    await api.delete(buildApiUrl("/settings/hero-media"));
                     setHeroMedia(null);
-                    setVideoMessageType("success");
                     setVideoMessage("Le visuel personnalise a ete retire.");
                   } catch (error) {
-                    setVideoMessageType("error");
                     setVideoMessage(error.response?.data?.msg || "Impossible de supprimer le visuel de la page client.");
                   }
                 }}
@@ -1184,31 +1020,24 @@ function AdminDashboard() {
                 Reinitialiser
               </button>
             </div>
-          </div>
+          </form>
 
           {heroMedia && (
             <div className="admin-media-preview">
-              <p className="admin-hint">
-                Fichier actuel: {heroMedia.name}
-                {Number.isFinite(heroMedia.bytes) ? ` (${formatMegabytes(heroMedia.bytes)})` : ""}
-              </p>
+              <p className="admin-hint">Fichier actuel: {heroMedia.name}</p>
               {heroMedia.kind === "video" ? (
-                <video className="admin-preview-box" src={heroMedia.src} controls preload="metadata" />
+                <video className="admin-preview-box" src={heroMedia.src} controls />
               ) : (
-                <img className="admin-preview-box" src={heroMedia.src} alt={heroMedia.name} loading="lazy" decoding="async" />
+                <img className="admin-preview-box" src={heroMedia.src} alt={heroMedia.name} />
               )}
             </div>
           )}
 
           <p className="admin-hint">
-            La vidéo est envoyée directement de votre navigateur à Cloudinary. Si aucun média n'est défini, un fond de la charte graphique est affiché.
+            Astuce: si aucun fichier n'est defini, la page client garde son fond visuel par defaut.
           </p>
 
-          {videoMessage && (
-            <p className={`admin-feedback admin-feedback-${videoMessageType}`} role="status">
-              {videoMessage}
-            </p>
-          )}
+          {videoMessage && <p className="admin-feedback admin-feedback-success">{videoMessage}</p>}
         </div>
       );
     }

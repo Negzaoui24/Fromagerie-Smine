@@ -615,23 +615,6 @@ body {
   margin: 0 auto;
 }
 
-.home-load-more {
-  display: block;
-  margin: 1.5rem auto 0;
-  padding: 0.8rem 1.25rem;
-  border: 0;
-  border-radius: 999px;
-  background: #8b5e34;
-  color: #fff;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.hero-media-video {
-  object-fit: cover;
-}
-
 .empty-state {
   margin: 0;
   padding: 1rem 1.25rem;

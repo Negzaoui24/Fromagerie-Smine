@@ -5,14 +5,11 @@ import useClientHeroMedia from "../hooks/useClientHeroMedia";
 import ProductSearchBar from "../components/ProductSearchBar";
 import CategoryBar from "../components/CategoryBar";
 import ProductCard, { formatTnd } from "../components/ProductCard";
-import HeroMedia from "../components/HeroMedia";
 import normalizeProductSearchText from "../utils/normalizeProductSearchText";
 import useSettings from "../context/SettingsContext";
 import { loadCartItems, saveCartItems } from "../utils/offline";
 import { getProductCategories, getProductSubCategories } from "../utils/productCategories";
 import useScrollDirection from "../hooks/useScrollDirection";
-import { resolveMediaUrl } from "../config/media";
-import { optimizeImage } from "../utils/cloudinary";
 import WholesaleOrderForm from "../components/WholesaleOrderForm";
 import "./gros.css";
 
@@ -62,7 +59,7 @@ function GrosPage() {
   const orderSubmissionLock = React.useRef(false);
   const { direction, scrollY, isInputFocused } = useScrollDirection();
   const [activeView, setActiveView] = useState("catalog");
-  const { clientHeroMedia } = useClientHeroMedia("gros");
+  const { clientHeroMedia } = useClientHeroMedia();
   const viewSections = {
     catalog: "products",
     cart: "cart",
@@ -227,7 +224,7 @@ function GrosPage() {
       if (existing) {
         return current.map((item) =>
           item.productId === product._id
-            ? { ...item, quantity: item.quantity + 1, image: item.image || product.images?.[0] }
+            ? { ...item, quantity: item.quantity + 1 }
             : item
         );
       }
@@ -237,7 +234,6 @@ function GrosPage() {
         {
           productId: product._id,
           name: product.name,
-          image: product.images?.[0] || "",
           quantity: 1,
           price,
           unit: product.uniteGros || product.unite
@@ -662,56 +658,41 @@ function GrosPage() {
                 <p className="commercial-empty-state">Votre panier est vide.</p>
               ) : (
                 <div className="commercial-cart-drawer-items">
-                  {cartItems.map((item) => {
-                    const productImage =
-                      item.image || products.find((product) => product._id === item.productId)?.images?.[0];
-                    return (
-                      <article key={item.productId} className="commercial-cart-drawer-item">
-                        <div className="commercial-cart-drawer-item-info">
-                          {productImage && (
-                            <img
-                              className="commercial-cart-product-image"
-                              src={optimizeImage(resolveMediaUrl(productImage), 120)}
-                              alt=""
-                              loading="lazy"
-                              decoding="async"
-                              width="72"
-                              height="72"
-                            />
-                          )}
-                          <strong>{item.name}</strong>
-                          <span>
-                            {formatTnd(item.price)} <sup>TND</sup> / {item.unit}
-                          </span>
-                        </div>
-                        <div className="commercial-cart-drawer-item-actions">
-                          <button
-                            type="button"
-                            onClick={() => updateCartQuantity(item.productId, -1)}
-                            aria-label={`Réduire ${item.name}`}
-                          >
-                            −
-                          </button>
-                          <span aria-label={`Quantité : ${item.quantity}`}>{item.quantity}</span>
-                          <button
-                            type="button"
-                            onClick={() => updateCartQuantity(item.productId, 1)}
-                            aria-label={`Augmenter ${item.name}`}
-                          >
-                            +
-                          </button>
-                          <button
-                            type="button"
-                            className="commercial-cart-drawer-remove"
-                            onClick={() => removeCartItem(item.productId)}
-                            aria-label={`Supprimer ${item.name}`}
-                          >
-                            Supprimer
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  })}
+                  {cartItems.map((item) => (
+                    <article key={item.productId} className="commercial-cart-drawer-item">
+                      <div className="commercial-cart-drawer-item-info">
+                        <strong>{item.name}</strong>
+                        <span>
+                          {formatTnd(item.price)} <sup>TND</sup> / {item.unit}
+                        </span>
+                      </div>
+                      <div className="commercial-cart-drawer-item-actions">
+                        <button
+                          type="button"
+                          onClick={() => updateCartQuantity(item.productId, -1)}
+                          aria-label={`Réduire ${item.name}`}
+                        >
+                          −
+                        </button>
+                        <span aria-label={`Quantité : ${item.quantity}`}>{item.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateCartQuantity(item.productId, 1)}
+                          aria-label={`Augmenter ${item.name}`}
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          className="commercial-cart-drawer-remove"
+                          onClick={() => removeCartItem(item.productId)}
+                          aria-label={`Supprimer ${item.name}`}
+                        >
+                          Supprimer
+                        </button>
+                      </div>
+                    </article>
+                  ))}
                 </div>
               )}
               <div className="commercial-cart-drawer-summary">
@@ -766,7 +747,15 @@ function GrosPage() {
       )}
 
       <section className="commercial-hero-video">
-        <HeroMedia media={clientHeroMedia} className="commercial-bg-video" />
+        {clientHeroMedia?.kind === "video" ? (
+          <video autoPlay muted loop playsInline className="commercial-bg-video" aria-label="Video de presentation">
+            <source src={clientHeroMedia.src} type="video/mp4" />
+          </video>
+        ) : clientHeroMedia?.kind === "image" ? (
+          <img className="commercial-bg-video commercial-hero-image" src={clientHeroMedia.src} alt="Visuel de presentation" />
+        ) : (
+          <div className="commercial-bg-video commercial-bg-video-fallback" aria-hidden="true" />
+        )}
         <div className="commercial-overlay" />
 
         <div className="commercial-welcome-text">
@@ -879,22 +868,9 @@ function GrosPage() {
             ) : (
               cartItems.map((item) => {
                 const itemTotal = item.quantity * item.price;
-                const productImage =
-                  item.image || products.find((product) => product._id === item.productId)?.images?.[0];
                 return (
                   <article key={item.productId} className="commercial-cart-item">
                     <div className="commercial-cart-item-content">
-                      {productImage && (
-                        <img
-                          className="commercial-cart-product-image"
-                          src={optimizeImage(resolveMediaUrl(productImage), 120)}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                          width="72"
-                          height="72"
-                        />
-                      )}
                       <strong>{item.name}</strong>
                       <p>
                         {item.quantity} × {formatTnd(item.price)} <sup>TND</sup> / {item.unit}

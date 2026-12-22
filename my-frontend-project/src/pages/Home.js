@@ -5,7 +5,6 @@ import useClientHeroMedia from "../hooks/useClientHeroMedia";
 import ProductSearchBar from "../components/ProductSearchBar";
 import CategoryBar from "../components/CategoryBar";
 import ProductCard from "../components/ProductCard";
-import HeroMedia from "../components/HeroMedia";
 import normalizeProductSearchText from "../utils/normalizeProductSearchText";
 import useSettings from "../context/SettingsContext";
 import { getProductCategories, getProductSubCategories } from "../utils/productCategories";
@@ -21,7 +20,6 @@ function Home() {
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [loadingProducts, setLoadingProducts] = useState(false);
-  const [visibleProductCount, setVisibleProductCount] = useState(24);
   const token = localStorage.getItem("token");
   const productsSectionRef = useRef(null);
   const contactSectionRef = useRef(null);
@@ -94,10 +92,6 @@ useEffect(() => {
 
   const selectedCategory = categories.find((category) => category._id === selectedCategoryId);
   const normalizedSearch = normalizeProductSearchText(productSearch.trim());
-  useEffect(() => {
-    setVisibleProductCount(24);
-  }, [selectedCategoryId, normalizedSearch]);
-
   const filteredProducts = products.filter((product) => {
     const productCategories = getProductCategories(product);
     if (selectedCategoryId && !productCategories.some((category) => category._id === selectedCategoryId)) {
@@ -119,7 +113,15 @@ useEffect(() => {
         </p>
       )}
       <section className="hero-video">
-        <HeroMedia media={clientHeroMedia} className="bg-video" />
+        {clientHeroMedia?.kind === "video" ? (
+          <video autoPlay muted loop playsInline className="bg-video" aria-label="Vidéo de présentation">
+            <source src={clientHeroMedia.src} type="video/mp4" />
+          </video>
+        ) : clientHeroMedia?.kind === "image" ? (
+          <img className="bg-video client-hero-image" src={clientHeroMedia.src} alt="Visuel de presentation" />
+        ) : (
+          <div className="bg-video bg-video-fallback" aria-hidden="true" />
+        )}
         <div className="overlay" />
 
         <div className="welcome-text">
@@ -169,7 +171,7 @@ useEffect(() => {
           <p className="empty-state">Aucun produit trouvé.</p>
         ) : (
           <div className="product-grid">
-            {filteredProducts.slice(0, visibleProductCount).map((product) => (
+            {filteredProducts.map((product) => (
               <ProductCard
                 key={product._id}
                 product={product}
@@ -177,15 +179,6 @@ useEffect(() => {
               />
             ))}
           </div>
-        )}
-        {!loadingProducts && filteredProducts.length > visibleProductCount && (
-          <button
-            type="button"
-            className="home-load-more"
-            onClick={() => setVisibleProductCount((count) => count + 24)}
-          >
-            Voir plus ({filteredProducts.length - visibleProductCount} restants)
-          </button>
         )}
       </section>
 

@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import api from "../api";
 import { resolveMediaUrl } from "../config/media";
-import { optimizeImage } from "../utils/cloudinary";
 
 const ProductDetails = () => {
   const { productId } = useParams();
@@ -61,12 +60,8 @@ const ProductDetails = () => {
           {product.images?.[0] && (
             <img
               className="client-product-image"
-              src={optimizeImage(resolveMediaUrl(product.images[0]), 900)}
+              src={resolveMediaUrl(product.images[0])}
               alt={product.name}
-              loading="lazy"
-              decoding="async"
-              width="900"
-              height="900"
             />
           )}
           <div className="client-product-body">
