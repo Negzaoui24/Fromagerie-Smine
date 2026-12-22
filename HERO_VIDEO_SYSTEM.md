@@ -1,149 +1,49 @@
-# 🎬 Configuration Vidéo Hero - Système Centralisé
+# Médias hero (accueil et page gros)
 
-## 📋 Vue d'ensemble
+Les réglages sont conservés dans `SiteSetting` : `hero-media` pour l'accueil et
+`hero-media-gros` pour la page gros. Les routes publiques de lecture restent
+disponibles sous `/settings/hero-media` et `/settings/hero-media/:slot`, et les
+routes d'écriture restent protégées par les middlewares admin.
 
-Un système centralisé a été mis en place pour charger la vidéo hero `videoHero.mp4` sur **toutes les pages** au lancement de l'application.
+Les images de hero restent sur le compte Cloudinary existant. Les vidéos sont
+envoyées directement du navigateur vers le compte Cloudinary dédié : l'admin
+demande une signature à `POST /media/video-signature`, puis envoie le fichier
+à `api.cloudinary.com`. Le serveur ne reçoit jamais les octets de la vidéo.
+Le remplacement enregistre l'URL et l'identifiant Cloudinary; l'ancienne vidéo
+est supprimée du compte correspondant à son URL après réussite de
+l'enregistrement.
 
-## 🏗️ Architecture
+## Variables backend
 
-### 1. Hook personnalisé: `useClientHeroMedia`
-**Fichier**: `src/hooks/useClientHeroMedia.js`
+Configurer les variables suivantes dans les environnements backend (et les
+valeurs locales correspondantes dans `backend/.env`) :
 
-```javascript
-const { clientHeroMedia, setClientHeroMedia } = useClientHeroMedia();
-```
+- `CLOUDINARY_VIDEO_CLOUD_NAME`
+- `CLOUDINARY_VIDEO_API_KEY`
+- `CLOUDINARY_VIDEO_API_SECRET`
+- `CLOUDINARY_VIDEO_UPLOAD_PRESET`
 
-**Fonctionnalités:**
-- ✅ Charge automatiquement `/videoHero.mp4` par défaut au démarrage
-- ✅ Gère le cache localStorage
-- ✅ Support du fallback legacy `clientHeroVideo`
-- ✅ Synchronise entre les pages
-- ✅ Fournit une fonction `setClientHeroMedia()` pour modifier la vidéo
+Le preset doit être signé et sa transformation entrante configurée dans
+Cloudinary. Les variables `CLOUDINARY_*` existantes restent réservées aux
+images produits et aux images hero.
 
-### 2. Pages utilisant le hook
+## Limites d'envoi
 
-Toutes les pages suivantes utilisent maintenant le hook:
+- Vidéo : MP4, WebM ou MOV, 8 Mo maximum; une alerte est affichée au-delà de
+  20 secondes.
+- Image hero : 1 Mo maximum.
+- L'admin affiche la progression, permet d'annuler l'envoi et confirme le poids
+  final retourné par Cloudinary.
 
-1. **Home.js** - Page d'accueil client
-2. **gros.js** - Page gros (wholesale)
-3. **ClientDashboard.js** - Tableau de bord client
+## Affichage
 
-### 3. Flux de chargement
+Le hero conserve une image poster Cloudinary (image fixe) et ne crée l'élément
+vidéo qu'après l'affichage initial, sur écran d'au moins 768 px, sans
+`saveData` et sans préférence `prefers-reduced-motion`. Les anciens médias sans
+poster et les emplacements vides utilisent le dégradé de la charte graphique.
+Le hook `useClientHeroMedia` charge le réglage de l'emplacement demandé; le
+catalogue client partage le réglage de l'accueil.
 
-```
-App démarre
-    ↓
-Page chargée
-    ↓
-useClientHeroMedia() appelé
-    ↓
-Cherche dans localStorage
-    ↓
-Si pas trouvé → Charge /videoHero.mp4 par défaut
-    ↓
-Affiche la vidéo
-```
-
-## 📁 Fichiers modifiés
-
-```
-src/
-├── hooks/
-│   └── useClientHeroMedia.js (NOUVEAU)
-├── pages/
-│   ├── Home.js (modifié)
-│   ├── gros.js (modifié)
-│   └── ClientDashboard.js (modifié)
-└── public/
-    └── videoHero.mp4 (existant)
-```
-
-## 🚀 Utilisation dans une nouvelle page
-
-Pour ajouter la vidéo hero à une nouvelle page:
-
-```javascript
-import useClientHeroMedia from "../hooks/useClientHeroMedia";
-
-function NewPage() {
-  const { clientHeroMedia } = useClientHeroMedia();
-
-  return (
-    <section className="hero-video">
-      {clientHeroMedia?.kind === "video" ? (
-        <video autoPlay muted loop playsInline>
-          <source src={clientHeroMedia.src} type="video/mp4" />
-        </video>
-      ) : null}
-    </section>
-  );
-}
-```
-
-## 🎯 Comportement par défaut
-
-| Scénario | Résultat |
-|----------|----------|
-| Premier lancement | `/videoHero.mp4` chargée automatiquement |
-| Admin change la vidéo | Nouvelle vidéo sauvegardée en localStorage |
-| Rechargement page | Vidéo du localStorage affichée |
-| localStorage vidé | `/videoHero.mp4` reloadée par défaut |
-
-## 🔧 Modifier la vidéo par défaut
-
-Pour changer la vidéo par défaut au lancement, modifier dans `useClientHeroMedia.js`:
-
-```javascript
-const defaultHero = {
-  kind: "video",
-  src: "/videoHero.mp4",  // ← Changer ce chemin
-  name: "videoHero"
-};
-```
-
-## 📊 LocalStorage
-
-Les données sauvegardées dans localStorage:
-
-```json
-{
-  "clientHeroMedia": {
-    "kind": "video",
-    "src": "/videoHero.mp4",
-    "name": "videoHero"
-  }
-}
-```
-
-## ✅ Avantages du système
-
-1. **Centralisé** - Un seul endroit pour gérer le media hero
-2. **Réutilisable** - Facile à ajouter à de nouvelles pages
-3. **Performant** - Cache localStorage
-4. **Robuste** - Gestion d'erreurs et fallbacks
-5. **Flexible** - Support vidéos et images
-6. **Synchronisé** - Les changements se reflètent partout
-
-## 🐛 Dépannage
-
-### La vidéo ne s'affiche pas
-1. Vérifier que `videoHero.mp4` existe dans `/public`
-2. Vérifier que le chemin est correct: `/videoHero.mp4`
-3. Ouvrir la console (F12) pour les erreurs
-
-### localStorage problématique
-```javascript
-// Vider et réinitialiser
-localStorage.removeItem("clientHeroMedia");
-// La page rechargera la vidéo par défaut
-```
-
-### Tester dans la console
-```javascript
-// Voir la vidéo actuelle
-JSON.parse(localStorage.getItem("clientHeroMedia"))
-
-// Réinitialiser
-localStorage.removeItem("clientHeroMedia");
-location.reload();
-```
+Le service worker conserve les images Cloudinary au plus 60 jours et 300
+entrées. Les requêtes vidéo, les uploads Cloudinary et les API de l'application
+ne sont pas mises en cache.

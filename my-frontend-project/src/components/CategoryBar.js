@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { resolveMediaUrl } from "../config/media";
+import { optimizeImage } from "../utils/cloudinary";
 import "./CategoryBar.css";
 
 const CategoryBar = ({
@@ -60,7 +61,14 @@ const CategoryBar = ({
       >
         <span className="category-bar__visual">
           {image ? (
-            <img src={resolveMediaUrl(image)} alt="" loading="lazy" />
+            <img
+              src={optimizeImage(resolveMediaUrl(image), 200)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              width="64"
+              height="64"
+            />
           ) : (
             <span aria-hidden="true">{icon}</span>
           )}

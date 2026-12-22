@@ -1,5 +1,6 @@
 import React from "react";
 import { resolveMediaUrl } from "../config/media";
+import { optimizeImage } from "../utils/cloudinary";
 import "./ProductCard.css";
 
 export const formatTnd = (price) => {
@@ -45,7 +46,14 @@ const ProductCard = ({
     <article className={`product-card${showPrice ? "" : " product-card--sans-prix"}`}>
       <div className="product-card__image">
         {image ? (
-          <img src={resolveMediaUrl(image)} alt={product.name} loading="lazy" />
+          <img
+            src={optimizeImage(resolveMediaUrl(image), 480)}
+            alt={product.name}
+            loading="lazy"
+            decoding="async"
+            width="480"
+            height="480"
+          />
         ) : (
           <div className="product-card__placeholder" aria-hidden="true" />
         )}

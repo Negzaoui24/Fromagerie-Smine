@@ -3,6 +3,8 @@ import { Link, useLocation } from "react-router-dom";
 import api, { buildApiUrl } from "../api";
 import { resolveMediaUrl } from "../config/media";
 import useClientHeroMedia from "../hooks/useClientHeroMedia";
+import HeroMedia from "../components/HeroMedia";
+import { optimizeImage } from "../utils/cloudinary";
 import { getProductCategories, getProductSubCategories } from "../utils/productCategories";
 import "./ClientDashboard.css";
 
@@ -63,15 +65,7 @@ function ClientDashboard() {
   return (
     <main className="client-dashboard-page">
       <section className="client-hero">
-        {heroMedia ? (
-          heroMedia.kind === "video" ? (
-            <video className="client-hero-media" src={heroMedia.src} autoPlay muted loop playsInline />
-          ) : (
-            <img className="client-hero-media" src={heroMedia.src} alt={heroMedia.name || "Visuel client"} />
-          )
-        ) : (
-          <div className="client-hero-media" aria-hidden="true" />
-        )}
+        <HeroMedia media={heroMedia} className="client-hero-media" imageAlt={heroMedia?.name || "Visuel client"} />
 
         <div className="client-hero-overlay" />
 
@@ -146,8 +140,12 @@ function ClientDashboard() {
                 {category.image ? (
                   <img
                     className="client-category-image"
-                    src={resolveMediaUrl(category.image)}
+                    src={optimizeImage(resolveMediaUrl(category.image), 200)}
                     alt={category.nom}
+                    loading="lazy"
+                    decoding="async"
+                    width="240"
+                    height="160"
                   />
                 ) : (
                   <div
@@ -189,8 +187,12 @@ function ClientDashboard() {
                 {product.images?.[0] ? (
                   <img
                     className="client-product-image"
-                    src={resolveMediaUrl(product.images[0])}
+                    src={optimizeImage(resolveMediaUrl(product.images[0]), 480)}
                     alt={product.name}
+                    loading="lazy"
+                    decoding="async"
+                    width="480"
+                    height="480"
                   />
                 ) : (
                   <div className="client-product-image client-category-placeholder client-card-cream" aria-hidden="true" />
@@ -232,8 +234,12 @@ function ClientDashboard() {
             {selectedProduct.images?.[0] ? (
               <img
                 className="client-modal-image"
-                src={resolveMediaUrl(selectedProduct.images[0])}
+                src={optimizeImage(resolveMediaUrl(selectedProduct.images[0]), 900)}
                 alt={selectedProduct.name}
+                loading="lazy"
+                decoding="async"
+                width="900"
+                height="900"
               />
             ) : (
               <div className="client-modal-image client-category-placeholder client-card-gold" aria-hidden="true" />

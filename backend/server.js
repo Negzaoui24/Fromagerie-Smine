@@ -15,6 +15,7 @@ const notifications = require("./routes/api/notifications");
 const pushRoutes = require("./routes/api/push");
 const subcategories = require("./routes/api/SubCategories");
 const settings = require("./routes/settings");
+const media = require("./routes/media");
 const supervisorReadOnly = require("./middleware/supervisorReadOnly");
 const app = express();
 
@@ -106,6 +107,7 @@ app.use("/notifications", notifications);
 app.use("/push", pushRoutes);
 app.use("/stripe", createPaymentIntent);
 app.use("/settings", settings);
+app.use("/media", media);
 
 // Global error handler middleware
 app.use((err, req, res, next) => {
