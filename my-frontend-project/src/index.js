@@ -6,6 +6,7 @@ import reportWebVitals from './reportWebVitals';
 import { BrowserRouter } from "react-router-dom";
 import { SettingsProvider } from "./context/SettingsContext";
 import { AuthProvider } from "./context/AuthContext";
+import { CatalogProvider } from "./context/CatalogContext";
 
 const registerServiceWorker = () => {
   if ('serviceWorker' in navigator) {
@@ -29,7 +30,9 @@ root.render(
   <BrowserRouter>
     <AuthProvider>
       <SettingsProvider>
-        <App />
+        <CatalogProvider>
+          <App />
+        </CatalogProvider>
       </SettingsProvider>
     </AuthProvider>
   </BrowserRouter>

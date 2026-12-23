@@ -37,8 +37,9 @@ import {
   PushPin,
   PushPinOutlined
 } from "@mui/icons-material";
-import api, { buildApiUrl } from "../api";
+import api, { buildApiUrl, getPublic } from "../api";
 import { resolveMediaUrl } from "../config/media";
+import { optimizeImage } from "../utils/cloudinary";
 import useSettings from "../context/SettingsContext";
 import ProductPhotoCapture from "../components/ProductPhotoCapture";
 import CategoryMultiSelect from "../components/CategoryMultiSelect";
@@ -363,31 +364,35 @@ const ProductManager = () => {
     if (messageTimeoutRef.current) window.clearTimeout(messageTimeoutRef.current);
   }, []);
 
-  const fetchCategories = async () => {
+  const fetchCategories = async (signal) => {
     try {
-      const { data } = await api.get(buildApiUrl("/categories"));
+      const { data } = await getPublic(buildApiUrl("/categories"), { signal });
       if (data.status === "ok" && data.categories) {
         setCategories(data.categories);
       } else {
         setCategories([]);
       }
     } catch (err) {
-      console.error("Erreur chargement catégories:", err);
-      setCategories([]);
+      if (!signal?.aborted) {
+        console.error("Erreur chargement catégories:", err);
+        setCategories([]);
+      }
     }
   };
 
-  const fetchSubCategories = async () => {
+  const fetchSubCategories = async (signal) => {
     try {
-      const { data } = await api.get(buildApiUrl("/subcategories"));
+      const { data } = await getPublic(buildApiUrl("/subcategories"), { signal });
       if (data.status === "ok" && data.subcategories) {
         setSubCategories(data.subcategories);
       } else {
         setSubCategories([]);
       }
     } catch (err) {
-      console.error("Erreur chargement sous-familles:", err);
-      setSubCategories([]);
+      if (!signal?.aborted) {
+        console.error("Erreur chargement sous-familles:", err);
+        setSubCategories([]);
+      }
     }
   };
 
@@ -400,8 +405,10 @@ const ProductManager = () => {
   }, [archiveFilter]);
 
   useEffect(() => {
-    fetchCategories();
-    fetchSubCategories();
+    const controller = new AbortController();
+    fetchCategories(controller.signal);
+    fetchSubCategories(controller.signal);
+    return () => controller.abort();
   }, []);
 
   const activeProducts = products.filter((product) => product.isArchived !== true);
@@ -1447,8 +1454,13 @@ const ProductManager = () => {
                         <CardMedia
                           component="img"
                           height="120"
-                          image={typeof image === "string" ? resolveMediaUrl(image) : URL.createObjectURL(image)}
+                          image={typeof image === "string"
+                            ? optimizeImage(resolveMediaUrl(image), 200)
+                            : URL.createObjectURL(image)}
                           alt={`Image ${index + 1}`}
+                          loading="lazy"
+                          decoding="async"
+                          width="200"
                           sx={{ borderRadius: 2 }}
                         />
                         <Button
@@ -1552,8 +1564,12 @@ const ProductManager = () => {
                       <CardMedia
                         component="img"
                         className="product-manager-mobile-image"
-                        image={resolveMediaUrl(product.images[0])}
+                        image={optimizeImage(resolveMediaUrl(product.images[0]), 200)}
                         alt={product.name}
+                        loading="lazy"
+                        decoding="async"
+                        width="200"
+                        height="200"
                       />
                     )}
                     <Box sx={{ mb: 1, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
@@ -1780,8 +1796,12 @@ const ProductManager = () => {
                         {product.images.slice(0, 3).map((image, index) => (
                           <img
                             key={index}
-                            src={resolveMediaUrl(image)}
+                            src={optimizeImage(resolveMediaUrl(image), 200)}
                             alt={`Produit ${index + 1}`}
+                            loading="lazy"
+                            decoding="async"
+                            width="200"
+                            height="200"
                             onError={(e) => { e.currentTarget.src = 'https://via.placeholder.com/50'; }}
                             style={{ width: 50, height: 50, objectFit: 'cover', borderRadius: 4 }}
                           />
@@ -2073,8 +2093,11 @@ const ProductManager = () => {
                       <CardMedia
                         component="img"
                         height="100"
-                        image={resolveMediaUrl(image)}
+                        image={optimizeImage(resolveMediaUrl(image), 200)}
                         alt={`Image actuelle ${index + 1}`}
+                        loading="lazy"
+                        decoding="async"
+                        width="200"
                         onError={(e) => { e.currentTarget.src = 'https://via.placeholder.com/100'; }}
                       />
                     </Card>
@@ -2093,8 +2116,13 @@ const ProductManager = () => {
                       <CardMedia
                         component="img"
                         height="100"
-                        image={typeof image === "string" ? resolveMediaUrl(image) : URL.createObjectURL(image)}
+                        image={typeof image === "string"
+                          ? optimizeImage(resolveMediaUrl(image), 200)
+                          : URL.createObjectURL(image)}
                         alt={`Nouvelle image ${index + 1}`}
+                        loading="lazy"
+                        decoding="async"
+                        width="200"
                       />
                     </Card>
                   </Grid>

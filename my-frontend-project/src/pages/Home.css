@@ -1,5 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=Playfair+Display:wght@600;700;800&display=swap");
-
 :root {
   --red: #d62828;
   --yellow: #f4c542;
@@ -622,6 +620,24 @@ body {
   border-radius: 18px;
   box-shadow: 0 14px 32px rgba(92, 58, 30, 0.08);
   color: #5c4633;
+}
+
+.catalog-load-more {
+  display: block;
+  min-height: 44px;
+  margin: 1.5rem auto 0;
+  padding: 0.7rem 1.25rem;
+  border: 1px solid rgba(139, 94, 52, 0.22);
+  border-radius: 999px;
+  background: #fff;
+  color: #6c4b2d;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.catalog-load-more:hover {
+  background: #fdf1e4;
 }
 
 .cta-panel {

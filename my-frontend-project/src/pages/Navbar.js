@@ -117,6 +117,8 @@ function Navbar({ space }) {
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [loadingNotifications, setLoadingNotifications] = useState(false);
   const [notificationError, setNotificationError] = useState("");
+  const notificationRequestRef = useRef(null);
+  const notificationControllerRef = useRef(null);
   const whatsappUrl = "https://wa.me/21654344633";
 
   const currentSpace =
@@ -148,38 +150,62 @@ function Navbar({ space }) {
   const handleLogout = () => {
     signOut();
     setMenuOpen(false);
-    if ("caches" in window) {
-      window.caches
-        .delete("fromagerie-smine-api-cache-v1")
-        .catch((error) => console.error("Impossible de vider le cache API:", error));
-    }
     navigate("/client/home", {
       replace: true,
     });
   };
 
   const fetchNotifications = useCallback(async () => {
-    if (!token) {
-      return;
+    if (!token || document.visibilityState !== "visible") {
+      return null;
     }
+    if (notificationRequestRef.current) return notificationRequestRef.current;
 
+    const controller = new AbortController();
+    notificationControllerRef.current = controller;
     setLoadingNotifications(true);
     setNotificationError("");
-    try {
-      const response = await api.get("/notifications");
-      setNotifications(response.data.notifications || []);
-    } catch (error) {
-      console.error("Erreur chargement notifications:", error);
-      setNotificationError("Impossible de charger les notifications. Vérifiez le serveur ou le token utilisateur.");
-    } finally {
-      setLoadingNotifications(false);
-    }
+    const request = api.get("/notifications", { signal: controller.signal })
+      .then((response) => {
+        setNotifications(response.data.notifications || []);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          console.error("Erreur chargement notifications:", error);
+          setNotificationError("Impossible de charger les notifications. Vérifiez le serveur ou le token utilisateur.");
+        }
+      })
+      .finally(() => {
+        if (notificationRequestRef.current === request) {
+          notificationRequestRef.current = null;
+          notificationControllerRef.current = null;
+          setLoadingNotifications(false);
+        }
+      });
+    notificationRequestRef.current = request;
+    return request;
   }, [token]);
 
   useEffect(() => {
-    if (token && isAdminSpace && !isSuperviseur) {
-      fetchNotifications();
-    }
+    if (!token || !isAdminSpace || isSuperviseur) return undefined;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        fetchNotifications();
+      } else {
+        notificationControllerRef.current?.abort();
+        notificationControllerRef.current = null;
+        notificationRequestRef.current = null;
+        setLoadingNotifications(false);
+      }
+    };
+    handleVisibilityChange();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      notificationControllerRef.current?.abort();
+      notificationControllerRef.current = null;
+      notificationRequestRef.current = null;
+    };
   }, [token, isAdminSpace, isSuperviseur, fetchNotifications]);
 
   useEffect(() => {
@@ -394,7 +420,7 @@ function Navbar({ space }) {
   const handleToggleNotifications = () => {
     setNotificationOpen((prev) => {
       const next = !prev;
-      if (next) {
+      if (next && document.visibilityState === "visible") {
         fetchNotifications();
       }
       return next;

@@ -1,23 +1,19 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import api, { buildApiUrl } from "../api";
 import { resolveMediaUrl } from "../config/media";
 import useClientHeroMedia from "../hooks/useClientHeroMedia";
 import { getProductCategories, getProductSubCategories } from "../utils/productCategories";
+import { useCatalog } from "../context/CatalogContext";
+import { optimizeImage } from "../utils/cloudinary";
 import "./ClientDashboard.css";
 
-const CATEGORY_URL = buildApiUrl("/categories");
-const PRODUCTS_URL = buildApiUrl("/produits");
 const categoryAccents = ["gold", "cream", "copper"];
 
 function ClientDashboard() {
   const location = useLocation();
   const { clientHeroMedia: heroMedia } = useClientHeroMedia();
-  const [categories, setCategories] = useState([]);
-  const [products, setProducts] = useState([]);
+  const { categories, products, loading, error } = useCatalog();
   const [selectedCat, setSelectedCat] = useState(location.state?.selectedCategoryId || "");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
   const [selectedProduct, setSelectedProduct] = useState(null);
 
   useEffect(() => {
@@ -25,32 +21,6 @@ function ClientDashboard() {
       setSelectedCat(location.state.selectedCategoryId);
     }
   }, [location.state]);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      setError("");
-
-      try {
-        const [catRes, prodRes] = await Promise.all([
-          api.get(CATEGORY_URL),
-          api.get(PRODUCTS_URL)
-        ]);
-
-        const catData = catRes.data;
-        const prodData = prodRes.data;
-
-        setCategories(Array.isArray(catData.categories) ? catData.categories : []);
-        setProducts(Array.isArray(prodData.produits) ? prodData.produits : []);
-      } catch (err) {
-        setError("Erreur lors du chargement des categories et des produits.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, []);
 
   const filteredProducts = selectedCat
     ? products.filter((product) =>
@@ -67,7 +37,7 @@ function ClientDashboard() {
           heroMedia.kind === "video" ? (
             <video className="client-hero-media" src={heroMedia.src} autoPlay muted loop playsInline />
           ) : (
-            <img className="client-hero-media" src={heroMedia.src} alt={heroMedia.name || "Visuel client"} />
+            <img className="client-hero-media" src={heroMedia.src} alt={heroMedia.name || "Visuel client"} loading="lazy" decoding="async" />
           )
         ) : (
           <div className="client-hero-media" aria-hidden="true" />
@@ -148,6 +118,10 @@ function ClientDashboard() {
                     className="client-category-image"
                     src={resolveMediaUrl(category.image)}
                     alt={category.nom}
+                    loading="lazy"
+                    decoding="async"
+                    width="200"
+                    height="150"
                   />
                 ) : (
                   <div
@@ -189,8 +163,12 @@ function ClientDashboard() {
                 {product.images?.[0] ? (
                   <img
                     className="client-product-image"
-                    src={resolveMediaUrl(product.images[0])}
+                    src={optimizeImage(resolveMediaUrl(product.images[0]), 480)}
                     alt={product.name}
+                    loading="lazy"
+                    decoding="async"
+                    width="480"
+                    height="480"
                   />
                 ) : (
                   <div className="client-product-image client-category-placeholder client-card-cream" aria-hidden="true" />
@@ -232,8 +210,12 @@ function ClientDashboard() {
             {selectedProduct.images?.[0] ? (
               <img
                 className="client-modal-image"
-                src={resolveMediaUrl(selectedProduct.images[0])}
+                src={optimizeImage(resolveMediaUrl(selectedProduct.images[0]), 900)}
                 alt={selectedProduct.name}
+                loading="lazy"
+                decoding="async"
+                width="900"
+                height="900"
               />
             ) : (
               <div className="client-modal-image client-category-placeholder client-card-gold" aria-hidden="true" />

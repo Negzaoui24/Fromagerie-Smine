@@ -16,8 +16,7 @@ import {
   CircularProgress,
   Grid
 } from "@mui/material";
-import { Delete, Edit } from "@mui/icons-material";
-import api, { buildApiUrl } from "../api";
+import api, { buildApiUrl, getPublic } from "../api";
 
 const API_URL = buildApiUrl("/subcategories");
 
@@ -30,25 +29,29 @@ const SubCategoryManager = () => {
   const [editingSubCategory, setEditingSubCategory] = useState(null);
   const [showForm, setShowForm] = useState(false);
 
-  const fetchSubCategories = async () => {
+  const fetchSubCategories = async (signal) => {
     setLoading(true);
     try {
-      const { data } = await api.get(API_URL);
+      const { data } = await getPublic(API_URL, { signal });
       if (data.status === "ok" && Array.isArray(data.subcategories)) {
         setSubCategories(data.subcategories);
       } else {
         setSubCategories([]);
       }
     } catch (error) {
-      console.error("Erreur chargement sous-familles:", error);
-      setMessage({ text: "Impossible de charger les sous-familles", type: "error" });
+      if (!signal?.aborted) {
+        console.error("Erreur chargement sous-familles:", error);
+        setMessage({ text: "Impossible de charger les sous-familles", type: "error" });
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchSubCategories();
+    const controller = new AbortController();
+    fetchSubCategories(controller.signal);
+    return () => controller.abort();
   }, []);
 
   const handleSubmit = async (e) => {

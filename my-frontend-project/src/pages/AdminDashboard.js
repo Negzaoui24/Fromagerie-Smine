@@ -6,6 +6,7 @@ import CategoryManager from "./CategoryManager";
 import SubCategoryManager from "./SubCategoryManager";
 import ProductManager from "./ProductManager";
 import useSettings from "../context/SettingsContext";
+import { useCatalog } from "../context/CatalogContext";
 import "./AdminDashboard.css";
 
 const SUPER_ADMIN_EMAILS = [
@@ -74,6 +75,7 @@ const VALID_ORDER_STATUSES = ["pending", "confirmed", "cancelled"];
 
 function AdminDashboard() {
   const { settings, loading: settingsLoading, error: settingsLoadError, saveSettings } = useSettings();
+  const { heroMedia: sharedHeroMedia, heroMediaLoaded } = useCatalog();
   const currentAdminEmail = localStorage.getItem("email") || "";
   const currentUserName = localStorage.getItem("name") || "vous";
   const currentUserRole = localStorage.getItem("role") || "";
@@ -145,6 +147,10 @@ function AdminDashboard() {
     setAdminSettings(settings);
   }, [settings]);
 
+  useEffect(() => {
+    if (heroMediaLoaded) setHeroMedia(sharedHeroMedia);
+  }, [heroMediaLoaded, sharedHeroMedia]);
+
   // Ref pour scroller vers la section du contenu
   const contentPanelRef = useRef(null);
 
@@ -179,30 +185,6 @@ function AdminDashboard() {
         });
     }
   }, [searchParams, canViewOrders, canViewUsers, canCreateAdmin]);
-
-  useEffect(() => {
-    if (!canCreateAdmin) {
-      return undefined;
-    }
-
-    let isMounted = true;
-    api.get(buildApiUrl("/settings/hero-media"))
-      .then((response) => {
-        if (isMounted) {
-          setHeroMedia(response.data.data);
-        }
-      })
-      .catch((error) => {
-        console.error("Impossible de récupérer le média de la page client:", error);
-        if (isMounted) {
-          setVideoMessage(error.response?.data?.msg || "Impossible de récupérer le visuel de la page client.");
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [canCreateAdmin]);
 
   useEffect(() => {
     if (activePanel !== "orders" || !highlightOrderId || orders.length === 0) {

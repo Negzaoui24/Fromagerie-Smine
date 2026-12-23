@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import api from "../api";
+import { getPublic } from "../api";
 import { resolveMediaUrl } from "../config/media";
+import { useCatalog } from "../context/CatalogContext";
+import { optimizeImage } from "../utils/cloudinary";
 
 const ProductDetails = () => {
   const { productId } = useParams();
+  const { products, loading: catalogLoading } = useCatalog();
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
@@ -12,11 +15,31 @@ const ProductDetails = () => {
 
   useEffect(() => {
     let isMounted = true;
-    setLoading(true);
+    const controller = new AbortController();
     setUnavailable(false);
     setError("");
 
-    api.get(`/produits/${productId}`)
+    if (catalogLoading) {
+      setLoading(true);
+      return () => {
+        isMounted = false;
+        controller.abort();
+      };
+    }
+
+    const cachedProduct = products.find((item) => item._id === productId);
+    if (cachedProduct) {
+      setProduct(cachedProduct);
+      setLoading(false);
+      return () => {
+        isMounted = false;
+        controller.abort();
+      };
+    }
+
+    setLoading(true);
+    setProduct(null);
+    getPublic(`/produits/${productId}`, { signal: controller.signal })
       .then(({ data }) => {
         if (isMounted) {
           setProduct(data.produit);
@@ -31,15 +54,16 @@ const ProductDetails = () => {
         }
       })
       .finally(() => {
-        if (isMounted) {
+        if (isMounted && !controller.signal.aborted) {
           setLoading(false);
         }
       });
 
     return () => {
       isMounted = false;
+      controller.abort();
     };
-  }, [productId]);
+  }, [catalogLoading, productId, products]);
 
   return (
     <main className="client-section">
@@ -60,8 +84,12 @@ const ProductDetails = () => {
           {product.images?.[0] && (
             <img
               className="client-product-image"
-              src={resolveMediaUrl(product.images[0])}
+              src={optimizeImage(resolveMediaUrl(product.images[0]), 900)}
               alt={product.name}
+              loading="eager"
+              decoding="async"
+              width="900"
+              height="900"
             />
           )}
           <div className="client-product-body">

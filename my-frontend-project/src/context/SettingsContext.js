@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import api from "../api";
+import api, { getPublic } from "../api";
 
 export const DEFAULT_SETTINGS = {
   showPriceHome: true,
@@ -28,30 +28,28 @@ export const SettingsProvider = ({ children }) => {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    let isMounted = true;
-    api.get("/settings")
+    const controller = new AbortController();
+    getPublic("/settings", { signal: controller.signal })
       .then((response) => {
-        if (isMounted) {
+        if (!controller.signal.aborted) {
           setSettings(normalizeSettings(response.data?.data));
           setError("");
         }
       })
       .catch((requestError) => {
-        console.error("Impossible de charger les paramètres:", requestError);
-        if (isMounted) {
+        if (!controller.signal.aborted) {
+          console.error("Impossible de charger les paramètres:", requestError);
           setSettings(DEFAULT_SETTINGS);
           setError(requestError.response?.data?.msg || "Impossible de charger les paramètres.");
         }
       })
       .finally(() => {
-        if (isMounted) {
+        if (!controller.signal.aborted) {
           setLoading(false);
         }
       });
 
-    return () => {
-      isMounted = false;
-    };
+    return () => controller.abort();
   }, []);
 
   const saveSettings = useCallback(async (nextSettings) => {

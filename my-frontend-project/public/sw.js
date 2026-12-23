@@ -1,5 +1,7 @@
-const CACHE_NAME = "fromagerie-smine-cache-v4";
-const API_CACHE = "fromagerie-smine-api-cache-v1";
+const CACHE_NAME = "fromagerie-smine-cache-v5";
+const CLOUDINARY_MAX_AGE = 60 * 24 * 60 * 60 * 1000;
+const CLOUDINARY_MAX_ENTRIES = 300;
+const CLOUDINARY_CACHE_TIME_PARAM = "__fromagerie_cached_at";
 const PRECACHE_URLS = [
   "/",
   "/index.html",
@@ -9,19 +11,74 @@ const PRECACHE_URLS = [
   "/favicon.ico"
 ];
 
-const getApiPath = (pathname) =>
-  pathname.startsWith("/api/") ? pathname.slice(4) : pathname;
-
 const isApiRequest = (url) => {
-  const pathname = getApiPath(url.pathname);
-  return ["users", "categories", "subcategories", "produits", "commercial-clients", "orders", "notifications", "push", "stripe", "settings"]
+  const pathname = url.pathname.startsWith("/api/") ? url.pathname.slice(4) : url.pathname;
+  return ["users", "categories", "subcategories", "produits", "commercial-clients", "orders", "notifications", "push", "settings"]
     .some((path) => pathname === `/${path}` || pathname.startsWith(`/${path}/`));
 };
 
-const isUncachedApiRequest = (url) => {
-  const pathname = getApiPath(url.pathname);
-  return ["/produits", "/settings", "/users", "/notifications"]
-    .some((path) => pathname === path || pathname.startsWith(`${path}/`));
+const isCloudinaryImage = (url) =>
+  url.hostname === "res.cloudinary.com" &&
+  url.pathname.includes("/image/upload/") &&
+  !url.pathname.includes("/video/upload/");
+
+const getCloudinaryCacheTime = (request) => {
+  const cachedUrl = new URL(request.url);
+  const cachedAt = Number(cachedUrl.searchParams.get(CLOUDINARY_CACHE_TIME_PARAM));
+  return Number.isFinite(cachedAt) ? cachedAt : 0;
+};
+
+const getCanonicalUrl = (request) => {
+  const url = new URL(request.url);
+  url.searchParams.delete(CLOUDINARY_CACHE_TIME_PARAM);
+  return url.href;
+};
+
+const trimCloudinaryCache = async (cache) => {
+  const now = Date.now();
+  const imageRequests = (await cache.keys()).filter((request) =>
+    isCloudinaryImage(new URL(request.url))
+  );
+  const activeRequests = [];
+
+  await Promise.all(imageRequests.map(async (request) => {
+    if (now - getCloudinaryCacheTime(request) > CLOUDINARY_MAX_AGE) {
+      await cache.delete(request);
+    } else {
+      activeRequests.push(request);
+    }
+  }));
+
+  activeRequests.sort((left, right) =>
+    getCloudinaryCacheTime(left) - getCloudinaryCacheTime(right)
+  );
+  const excessCount = Math.max(0, activeRequests.length - CLOUDINARY_MAX_ENTRIES);
+  await Promise.all(activeRequests.slice(0, excessCount).map((request) => cache.delete(request)));
+};
+
+const cloudinaryImageCacheFirst = async (request) => {
+  const cache = await caches.open(CACHE_NAME);
+  const canonicalUrl = getCanonicalUrl(request);
+  const cachedRequests = (await cache.keys())
+    .filter((cachedRequest) =>
+      isCloudinaryImage(new URL(cachedRequest.url)) &&
+      getCanonicalUrl(cachedRequest) === canonicalUrl &&
+      Date.now() - getCloudinaryCacheTime(cachedRequest) <= CLOUDINARY_MAX_AGE
+    )
+    .sort((left, right) => getCloudinaryCacheTime(right) - getCloudinaryCacheTime(left));
+
+  if (cachedRequests.length > 0) {
+    return cache.match(cachedRequests[0]);
+  }
+
+  const response = await fetch(request);
+  if (response && (response.ok || response.type === "opaque")) {
+    const cacheUrl = new URL(request.url);
+    cacheUrl.searchParams.set(CLOUDINARY_CACHE_TIME_PARAM, String(Date.now()));
+    await cache.put(new Request(cacheUrl.href, request), response.clone());
+    await trimCloudinaryCache(cache);
+  }
+  return response;
 };
 
 const isStaticAsset = (url) => {
@@ -77,24 +134,13 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    Promise.all([
-      caches.keys().then((cacheNames) =>
-        Promise.all(
-          cacheNames
-            .filter((name) => name !== CACHE_NAME && name !== API_CACHE)
-            .map((name) => caches.delete(name))
-        )
-      ),
-      caches.open(API_CACHE).then((cache) =>
-        cache.keys().then((requests) =>
-          Promise.all(
-            requests
-              .filter((request) => isUncachedApiRequest(new URL(request.url)))
-              .map((request) => cache.delete(request))
-          )
-        )
+    caches.keys().then((cacheNames) =>
+      Promise.all(
+        cacheNames
+          .filter((name) => name !== CACHE_NAME)
+          .map((name) => caches.delete(name))
       )
-    ])
+    )
   );
   self.clients.claim();
 });
@@ -107,15 +153,18 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.origin !== self.location.origin) {
+  if (url.hostname === "api.cloudinary.com") {
     return;
   }
 
-  if (isApiRequest(url)) {
-    if (isUncachedApiRequest(url)) {
-      return;
+  if (url.origin !== self.location.origin) {
+    if (isCloudinaryImage(url)) {
+      event.respondWith(cloudinaryImageCacheFirst(request));
     }
-    event.respondWith(networkFirst(request, API_CACHE));
+    return;
+  }
+
+  if (url.pathname.startsWith("/api/") || isApiRequest(url)) {
     return;
   }
 
@@ -129,7 +178,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (request.destination === "image" || request.destination === "font") {
+  if (request.destination === "font") {
     event.respondWith(cacheFirst(request));
     return;
   }

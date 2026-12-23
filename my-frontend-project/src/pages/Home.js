@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import api from "../api";
 import useClientHeroMedia from "../hooks/useClientHeroMedia";
 import ProductSearchBar from "../components/ProductSearchBar";
 import CategoryBar from "../components/CategoryBar";
 import ProductCard from "../components/ProductCard";
 import normalizeProductSearchText from "../utils/normalizeProductSearchText";
 import useSettings from "../context/SettingsContext";
+import { useCatalog } from "../context/CatalogContext";
 import { getProductCategories, getProductSubCategories } from "../utils/productCategories";
 import "./Home.css";
 
@@ -14,65 +14,15 @@ function Home() {
   const location = useLocation();
   const { clientHeroMedia } = useClientHeroMedia();
   const { settings } = useSettings();
-  const [message, setMessage] = useState("");
-  const [categories, setCategories] = useState([]);
-  const [products, setProducts] = useState([]);
+  const { categories, products, loading: loadingProducts, error: catalogError } = useCatalog();
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
   const [productSearch, setProductSearch] = useState("");
-  const [loadingProducts, setLoadingProducts] = useState(false);
-  const token = localStorage.getItem("token");
+  const [visibleCount, setVisibleCount] = useState(24);
   const productsSectionRef = useRef(null);
   const contactSectionRef = useRef(null);
-useEffect(() => {
-  document.body.classList.add("home-fixed-nav");
-  return () => document.body.classList.remove("home-fixed-nav");
-}, []);
   useEffect(() => {
-    if (!token) {
-      setMessage("");
-      return;
-    }
-
-    api.get("/users/home")
-      .then((res) => setMessage(res.data.msg))
-      .catch(() => {
-        setMessage("");
-      });
-  }, [token]);
-
-  useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const { data } = await api.get("/categories");
-
-        if (data.status === "ok" && Array.isArray(data.categories)) {
-          setCategories(data.categories);
-        } else {
-          setCategories([]);
-        }
-      } catch (error) {
-        console.error("Erreur chargement categories:", error);
-      }
-    };
-
-    fetchCategories();
-  }, []);
-
-  useEffect(() => {
-    const fetchProducts = async () => {
-      setLoadingProducts(true);
-      try {
-        const { data } = await api.get("/produits");
-        setProducts(Array.isArray(data.produits) ? data.produits : []);
-      } catch (error) {
-        console.error("Erreur chargement produits:", error);
-        setProducts([]);
-      } finally {
-        setLoadingProducts(false);
-      }
-    };
-
-    fetchProducts();
+    document.body.classList.add("home-fixed-nav");
+    return () => document.body.classList.remove("home-fixed-nav");
   }, []);
 
   useEffect(() => {
@@ -92,6 +42,10 @@ useEffect(() => {
 
   const selectedCategory = categories.find((category) => category._id === selectedCategoryId);
   const normalizedSearch = normalizeProductSearchText(productSearch.trim());
+  useEffect(() => {
+    setVisibleCount(24);
+  }, [selectedCategoryId, normalizedSearch]);
+
   const filteredProducts = products.filter((product) => {
     const productCategories = getProductCategories(product);
     if (selectedCategoryId && !productCategories.some((category) => category._id === selectedCategoryId)) {
@@ -104,6 +58,7 @@ useEffect(() => {
       ...getProductSubCategories(product).map((subCategory) => subCategory.nom)
     ].some((value) => normalizeProductSearchText(value).includes(normalizedSearch));
   });
+  const visibleProducts = filteredProducts.slice(0, visibleCount);
 
   return (
     <main className="home-page">
@@ -167,18 +122,30 @@ useEffect(() => {
 
         {loadingProducts ? (
           <p className="empty-state">Chargement des produits...</p>
+        ) : catalogError && filteredProducts.length === 0 ? (
+          <p className="empty-state" role="alert">{catalogError}</p>
         ) : filteredProducts.length === 0 ? (
           <p className="empty-state">Aucun produit trouvé.</p>
         ) : (
           <div className="product-grid">
-            {filteredProducts.map((product) => (
+            {visibleProducts.map((product, index) => (
               <ProductCard
                 key={product._id}
                 product={product}
                 showPrice={settings.showPriceHome}
+                loading={index === 0 ? "eager" : "lazy"}
               />
             ))}
           </div>
+        )}
+        {!loadingProducts && visibleCount < filteredProducts.length && (
+          <button
+            type="button"
+            className="catalog-load-more"
+            onClick={() => setVisibleCount((count) => count + 24)}
+          >
+            Voir plus ({filteredProducts.length - visibleCount} restants)
+          </button>
         )}
       </section>
 

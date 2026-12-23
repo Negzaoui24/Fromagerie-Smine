@@ -25,7 +25,7 @@ import {
   useTheme
 } from "@mui/material";
 import { Delete, Edit, AddPhotoAlternate } from "@mui/icons-material";
-import api, { buildApiUrl } from "../api";
+import api, { buildApiUrl, getPublic } from "../api";
 import { resolveMediaUrl } from "../config/media";
 
 const API_URL = buildApiUrl("/categories");
@@ -43,26 +43,30 @@ const CategoryManager = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
 
-  const fetchCategories = async () => {
+  const fetchCategories = async (signal) => {
     setLoading(true);
     try {
-      const { data } = await api.get(API_URL);
+      const { data } = await getPublic(API_URL, { signal });
       if (data.status === "ok" && Array.isArray(data.categories)) {
         setCategories(data.categories);
       } else {
         setCategories([]);
       }
     } catch (error) {
-      console.error("Erreur chargement categories:", error);
-      setMessage({ text: "Impossible de charger les catégories", type: "error" });
-      setCategories([]);
+      if (!signal?.aborted) {
+        console.error("Erreur chargement categories:", error);
+        setMessage({ text: "Impossible de charger les catégories", type: "error" });
+        setCategories([]);
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchCategories();
+    const controller = new AbortController();
+    fetchCategories(controller.signal);
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {

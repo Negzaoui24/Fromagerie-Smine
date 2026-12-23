@@ -1,27 +1,21 @@
-import React, { useEffect } from "react";
+import React, { lazy, Suspense, useEffect } from "react";
 import Register from "./components/Register";
 import Login from "./components/Login";
 import ForgotPassword from "./components/ForgotPassword";
 import ResetPassword from "./components/ResetPassword";
 import EditProfile from "./components/EditProfile";
 import Home from "./pages/Home";
-import AdminDashboard from "./pages/AdminDashboard";
-import GrosPage from "./pages/gros";
 import LoginSelection from "./pages/LoginSelection";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import Navbar from "./pages/Navbar";
-import ClientDashboard from "./pages/ClientDashboard";
 import ProductDetails from "./pages/ProductDetails";
-import { loadStripe } from "@stripe/stripe-js";
-import { Elements } from "@stripe/react-stripe-js";
-import CheckoutForm from "./pages/CheckoutForm";
 import ProtectedRoute from "./components/ProtectedRoute";
 import OfflineBanner from "./components/OfflineBanner";
 import api from "./api";
 
-const stripePromise = loadStripe(
-  process.env.REACT_APP_STRIPE_PUBLISHABLE_KEY || "pk_test_placeholder"
-);
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const GrosPage = lazy(() => import("./pages/gros"));
+const ClientDashboard = lazy(() => import("./pages/ClientDashboard"));
 
 function NotificationNavigationBridge() {
   const navigate = useNavigate();
@@ -69,6 +63,7 @@ const App = () => {
     <>
       <NotificationNavigationBridge />
       <OfflineBanner />
+      <Suspense fallback={<div className="app-loading" role="status">Chargement...</div>}>
       <Routes>
         <Route path="/" element={<Navigate to="/client/home" replace />} />
       <Route path="/login-selection" element={<LoginSelection />} />
@@ -96,7 +91,8 @@ const App = () => {
       <Route path="/categories" element={<Navigate to="/admin/categories" replace />} />
       <Route path="/dashboard" element={<Navigate to="/admin/dashboard" replace />} />
       <Route path="/client-dashboard" element={<Navigate to="/client/home" replace />} />
-      <Route path="/checkout" element={<Navigate to="/client/checkout" replace />} />
+      <Route path="/checkout" element={<Navigate to="/client/home" replace />} />
+      <Route path="/client/checkout" element={<Navigate to="/client/home" replace />} />
 
       <Route path="/client/home" element={
         <>
@@ -139,17 +135,6 @@ const App = () => {
         </ProtectedRoute>
       } />
 
-      <Route path="/client/checkout" element={
-        <ProtectedRoute loginPath="/Login">
-          <>
-            <Navbar space="client" />
-            <Elements stripe={stripePromise}>
-              <CheckoutForm />
-            </Elements>
-          </>
-        </ProtectedRoute>
-      } />
-
       <Route path="/admin/products" element={<Navigate to="/admin/dashboard" replace />} />
 
       <Route path="/admin/categories" element={<Navigate to="/admin/dashboard" replace />} />
@@ -164,7 +149,8 @@ const App = () => {
       } />
 
       <Route path="*" element={<Navigate to="/client/home" replace />} />
-    </Routes>
+      </Routes>
+      </Suspense>
     </>
   );
 };

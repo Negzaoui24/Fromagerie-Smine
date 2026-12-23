@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import api from "../api";
+import api, { getPublic } from "../api";
 import useClientHeroMedia from "../hooks/useClientHeroMedia";
 import ProductSearchBar from "../components/ProductSearchBar";
 import CategoryBar from "../components/CategoryBar";
 import ProductCard, { formatTnd } from "../components/ProductCard";
 import normalizeProductSearchText from "../utils/normalizeProductSearchText";
 import useSettings from "../context/SettingsContext";
+import { useCatalog } from "../context/CatalogContext";
 import { loadCartItems, saveCartItems } from "../utils/offline";
+import { resolveMediaUrl } from "../config/media";
+import { optimizeImage } from "../utils/cloudinary";
 import { getProductCategories, getProductSubCategories } from "../utils/productCategories";
 import useScrollDirection from "../hooks/useScrollDirection";
 import WholesaleOrderForm from "../components/WholesaleOrderForm";
@@ -17,16 +20,20 @@ function GrosPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { settings } = useSettings();
+  const {
+    categories,
+    products,
+    loading: catalogLoading,
+    refreshCatalog: refreshSharedCatalog
+  } = useCatalog();
   const userRole = localStorage.getItem("role") || "";
   const isGrosClient = userRole === "user";
   
-  const [categories, setCategories] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [selectedCat, setSelectedCat] = useState("");
   const [selectedSubCat, setSelectedSubCat] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [loading, setLoading] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(24);
   const [error, setError] = useState("");
   const [cartItems, setCartItems] = useState(() => {
     try {
@@ -198,7 +205,7 @@ function GrosPage() {
 
   const addToCart = async (product) => {
     try {
-      await api.get(`/produits/${product._id}`);
+      await getPublic(`/produits/${product._id}`);
     } catch (requestError) {
       if (requestError.response?.status === 404) {
         setCartItems((current) => current.filter((item) => item.productId !== product._id));
@@ -248,7 +255,7 @@ function GrosPage() {
   const updateCartQuantity = async (productId, delta) => {
     if (delta > 0) {
       try {
-        await api.get(`/produits/${productId}`);
+        await getPublic(`/produits/${productId}`);
       } catch (requestError) {
         if (requestError.response?.status === 404) {
           setCartItems((current) => current.filter((item) => item.productId !== productId));
@@ -432,14 +439,10 @@ function GrosPage() {
     setError("");
 
     try {
-      const [categoriesRes, productsRes] = await Promise.all([
-        api.get("/categories"),
-        api.get("/produits")
-      ]);
-      const currentProducts = Array.isArray(productsRes.data.produits) ? productsRes.data.produits : [];
-      setCategories(Array.isArray(categoriesRes.data.categories) ? categoriesRes.data.categories : []);
-      setProducts(currentProducts);
-      setCatalogLoaded(true);
+      const currentProducts = await refreshSharedCatalog();
+      if (!currentProducts) {
+        setError("Impossible de charger le catalogue commercial pour le moment.");
+      }
       return currentProducts;
     } catch (err) {
       console.error("Erreur chargement catalogue commercial:", err);
@@ -448,31 +451,17 @@ function GrosPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshSharedCatalog]);
 
   useEffect(() => {
-    refreshCatalog();
-  }, [refreshCatalog]);
-
-  useEffect(() => {
-    const handleFocus = () => {
-      if (document.visibilityState === "visible") {
-        refreshCatalog();
-      }
-    };
-    window.addEventListener("focus", handleFocus);
-    return () => window.removeEventListener("focus", handleFocus);
-  }, [refreshCatalog]);
-
-  useEffect(() => {
-    if (!catalogLoaded) return;
+    if (catalogLoading) return;
     const availableProductIds = new Set(products.map((product) => product._id));
     const hasUnavailableItems = cartItems.some((item) => !availableProductIds.has(item.productId));
     if (hasUnavailableItems) {
       setCartMessageType("error");
       setCartMessage("Un ou plusieurs articles ne sont plus disponibles. Votre panier a été conservé.");
     }
-  }, [catalogLoaded, products, cartItems]);
+  }, [catalogLoading, products, cartItems]);
 
   useEffect(() => {
     fetchCommercialOptions();
@@ -534,6 +523,7 @@ function GrosPage() {
     return Array.from(map.values()).sort((a, b) => a.nom.localeCompare(b.nom));
   }, [selectedCat, wholesaleProducts]);
 
+  const normalizedSearch = normalizeProductSearchText(productSearch.trim());
   const filteredProducts = useMemo(() => {
     let result = selectedCat
       ? wholesaleProducts.filter((product) =>
@@ -545,7 +535,6 @@ function GrosPage() {
         getProductSubCategories(product).some((subCategory) => subCategory._id === selectedSubCat)
       );
     }
-    const normalizedSearch = normalizeProductSearchText(productSearch.trim());
     if (normalizedSearch) {
       result = result.filter((product) =>
         [
@@ -556,7 +545,12 @@ function GrosPage() {
       );
     }
     return result;
-  }, [productSearch, selectedCat, selectedSubCat, wholesaleProducts]);
+  }, [normalizedSearch, selectedCat, selectedSubCat, wholesaleProducts]);
+
+  useEffect(() => {
+    setVisibleCount(24);
+  }, [normalizedSearch, selectedCat, selectedSubCat]);
+  const visibleProducts = filteredProducts.slice(0, visibleCount);
 
   const wholesaleCategories = useMemo(
     () =>
@@ -658,8 +652,21 @@ function GrosPage() {
                 <p className="commercial-empty-state">Votre panier est vide.</p>
               ) : (
                 <div className="commercial-cart-drawer-items">
-                  {cartItems.map((item) => (
+                  {cartItems.map((item) => {
+                    const cartProductImage = products.find((product) => product._id === item.productId)?.images?.[0];
+                    return (
                     <article key={item.productId} className="commercial-cart-drawer-item">
+                      {cartProductImage && (
+                        <img
+                          src={optimizeImage(resolveMediaUrl(cartProductImage), 120)}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          width="60"
+                          height="60"
+                          style={{ width: 60, height: 60, objectFit: "contain", flexShrink: 0 }}
+                        />
+                      )}
                       <div className="commercial-cart-drawer-item-info">
                         <strong>{item.name}</strong>
                         <span>
@@ -692,7 +699,8 @@ function GrosPage() {
                         </button>
                       </div>
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
               <div className="commercial-cart-drawer-summary">
@@ -822,7 +830,7 @@ function GrosPage() {
 
         {error && <div className="commercial-alert">{error}</div>}
 
-        {loading ? (
+        {loading || catalogLoading ? (
           <div className="commercial-empty-state">Chargement du catalogue...</div>
         ) : filteredProducts.length === 0 ? (
           <div className="commercial-empty-state">
@@ -832,12 +840,13 @@ function GrosPage() {
           </div>
         ) : (
           <div className="commercial-product-grid product-grid">
-            {filteredProducts.map((product) => (
+            {visibleProducts.map((product, index) => (
               <ProductCard
                 key={product._id}
                 product={product}
                 showPrice={settings.showPriceGros}
                 wholesale
+                loading={index === 0 ? "eager" : "lazy"}
                 quantity={cartItems.find((item) => item.productId === product._id)?.quantity || 0}
                 onAdd={() => addToCart(product)}
                 onIncrease={() => updateCartQuantity(product._id, 1)}
@@ -846,6 +855,15 @@ function GrosPage() {
               />
             ))}
           </div>
+        )}
+        {!loading && !catalogLoading && visibleCount < filteredProducts.length && (
+          <button
+            type="button"
+            className="catalog-load-more"
+            onClick={() => setVisibleCount((count) => count + 24)}
+          >
+            Voir plus ({filteredProducts.length - visibleCount} restants)
+          </button>
         )}
       </section>
 
@@ -868,8 +886,20 @@ function GrosPage() {
             ) : (
               cartItems.map((item) => {
                 const itemTotal = item.quantity * item.price;
+                const cartProductImage = products.find((product) => product._id === item.productId)?.images?.[0];
                 return (
                   <article key={item.productId} className="commercial-cart-item">
+                    {cartProductImage && (
+                      <img
+                        src={optimizeImage(resolveMediaUrl(cartProductImage), 120)}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        width="60"
+                        height="60"
+                        style={{ width: 60, height: 60, objectFit: "contain", flexShrink: 0 }}
+                      />
+                    )}
                     <div className="commercial-cart-item-content">
                       <strong>{item.name}</strong>
                       <p>

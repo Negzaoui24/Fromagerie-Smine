@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 
-import api, { buildApiUrl } from "../api";
+import { buildApiUrl, getPublic } from "../api";
 
 import {
 
@@ -22,30 +22,37 @@ const [data, setData] = useState([]);
 
 const [loading, setLoading] = useState(true);
 useEffect(() => {
+const controller = new AbortController();
 
 const fetchData = async () => {
 
 try {
 
-const response = await api.get(buildApiUrl("/produits/allProducts"));
+const response = await getPublic(buildApiUrl("/produits/allProducts"), {
+  signal: controller.signal
+});
 
 console.log("Données reçues:", response.data);
 
-setData(response.data);
+if (!controller.signal.aborted) setData(response.data);
 
 } catch (error) {
 
-console.error("Erreur lors de la récupération des données :", error);
+if (!controller.signal.aborted) {
+  console.error("Erreur lors de la récupération des données :", error);
+}
 
 } finally {
 
-setLoading(false);
+if (!controller.signal.aborted) setLoading(false);
 
 }
 
 };
 
 fetchData();
+
+return () => controller.abort();
 
 }, []);
 // 🎨 Palette de couleurs
